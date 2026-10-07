@@ -39,6 +39,9 @@ export interface Brush {
   nu: float
   unboundedExtent: float
   pinch: float
+  planeHeight: float
+  planeDepth: float
+  rotateAngle: float
   projection: float
   rake: float
   reproject_uvs: boolean
@@ -59,6 +62,7 @@ export interface Brush {
   grabTo: float3
   falloff_dir: float3
   falloff_extent: float3
+  falloff_roundness: float
   planeSide: float
   strokeDir: float3
   strokeDirHostSet: boolean

@@ -20,4 +20,5 @@ export enum FalloffShape {
   CUBE = 1,
   LINEAR = 2,
   BOX = 3,
+  ROUNDED_BOX = 4,
 }

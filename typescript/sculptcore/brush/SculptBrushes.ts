@@ -39,5 +39,8 @@ export enum SculptBrushes {
   LAYERDRAW = 20,
   ENHANCE = 21,
   TEXGRAD = 22,
-  NUDGE = 23,
+  CREASE = 23,
+  BLOB = 24,
+  PLANE = 25,
+  ROTATE = 26,
 }

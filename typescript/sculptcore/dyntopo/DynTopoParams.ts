@@ -1,4 +1,5 @@
 /* Warning: auto-generated file! Regenerate with 'pnpm build' in 'tools/' folder. */
+import type {DynTopoRegion} from './DynTopoRegion'
 import type {DynTopoMode} from './DynTopoMode'
 
 /** Auto-generated file */
@@ -23,6 +24,11 @@ export interface DynTopoParams {
   l_min: float
   mode: DynTopoMode
   grade: float
+  region: DynTopoRegion
+  graded_generation_scale: float
+  graded_len_sq_factor: float
+  graded_max_hops: int32
+  graded_valence_relief: int32
   max_rounds: int32
   do_flips: boolean
   max_splits: int32
@@ -31,6 +37,11 @@ export interface DynTopoParams {
   smooth_lambda: float
   reproject_uvs: boolean
   preserve_features: boolean
+  pinch_thin: boolean
+  pinch_ring_factor: float
+  cull_max_faces: int32
+  cull_size: float
+  max_pinches: int32
   new (): DynTopoParams
   new (b: DynTopoParams): DynTopoParams
 }

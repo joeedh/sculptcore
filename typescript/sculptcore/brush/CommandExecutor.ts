@@ -75,6 +75,20 @@ export interface CommandExecutor {
   setAnchoredGrab(anchored: boolean): void
   setGrabAccumAdd(add: boolean): void
   setStrokeGen(gen: int32): void
+  setPlaneFrame(
+    normalMode: int32,
+    centerMode: int32,
+    originalNormal: boolean,
+    originalPlane: boolean,
+    normalRadiusFactor: float,
+    areaRadiusFactor: float,
+    stabilizeNormal: float,
+    stabilizePlane: float,
+    viewX: float,
+    viewY: float,
+    viewZ: float
+  ): void
+  setImageSign(sx: float, sy: float, sz: float, isMirror: boolean): void
   lastUniformValidationOk(): boolean
   preflightRaw(type: SculptBrushes): boolean
   preflightRawProgram(program: BrushProgram): boolean

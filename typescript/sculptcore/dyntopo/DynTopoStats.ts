@@ -25,6 +25,10 @@ export interface DynTopoStats {
   rounds: int32
   capped: boolean
   budget_hit: boolean
+  graded_hops: int32
+  pinches: int32
+  culled_faces: int32
+  trivial_dissolves: int32
   new (): DynTopoStats
   new (b: DynTopoStats): DynTopoStats
 }
