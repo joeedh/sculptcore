@@ -301,12 +301,12 @@ struct Proxies {
       get_this().i = i;
     }
 
-    force_inline Derived &get_this()
+    LSTL_FORCE_INLINE Derived &get_this()
     {
       return *(reinterpret_cast<Derived *>(this));
     }
 
-    force_inline const Derived &get_this() const
+    LSTL_FORCE_INLINE const Derived &get_this() const
     {
       return *(reinterpret_cast<const Derived *>(this));
     }
