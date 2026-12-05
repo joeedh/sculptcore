@@ -1,7 +1,6 @@
 /* Warning: auto-generated file! Regenerate with 'pnpm build' in 'tools/' folder. */
 import type {UniformBindTypeMap} from './UniformBindTypeMap'
 import {getTypeSymbol} from '@litestl/typescript-runtime'
-import type {float3} from '../../litestl/math/float3'
 import type {GPUType} from './GPUType'
 
 /** Auto-generated file */
@@ -15,8 +14,8 @@ type int16 = number
 type uint16 = number
 type int32 = number
 type uint32 = number
-type int64 = number
-type uint64 = number
+type int64 = bigint
+type uint64 = bigint
 type float = number
 type double = number
 

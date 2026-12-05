@@ -11,8 +11,8 @@ type int16 = number
 type uint16 = number
 type int32 = number
 type uint32 = number
-type int64 = number
-type uint64 = number
+type int64 = bigint
+type uint64 = bigint
 type float = number
 type double = number
 
@@ -20,6 +20,6 @@ export interface Vector<T = any> {
   [Symbol.dispose](): void
   resize(newsize: int32): void
   resize_no_construct_destruct(newsize: int32): void
-  new (): int64[]
-  new (arg0: T, arg1: int32): int64[]
+  new (): Vector<T>
+  new (arg0: boolean, arg1: int32): Vector<T>
 }

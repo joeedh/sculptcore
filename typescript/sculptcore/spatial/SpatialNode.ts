@@ -1,6 +1,6 @@
 /* Warning: auto-generated file! Regenerate with 'pnpm build' in 'tools/' folder. */
-import type {float3} from '../../litestl/math/float3'
 import type {AABB} from '../../litestl/math/AABB'
+import type {float3} from '../../litestl/math/float3'
 import type {NodeFlags} from './NodeFlags'
 
 /** Auto-generated file */
@@ -14,8 +14,8 @@ type int16 = number
 type uint16 = number
 type int32 = number
 type uint32 = number
-type int64 = number
-type uint64 = number
+type int64 = bigint
+type uint64 = bigint
 type float = number
 type double = number
 

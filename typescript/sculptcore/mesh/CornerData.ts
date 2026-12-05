@@ -13,8 +13,8 @@ type int16 = number
 type uint16 = number
 type int32 = number
 type uint32 = number
-type int64 = number
-type uint64 = number
+type int64 = bigint
+type uint64 = bigint
 type float = number
 type double = number
 
@@ -31,5 +31,4 @@ export interface CornerData {
   radial_next: BuiltinAttr<int32, '.corner.radial_next'>
   radial_prev: BuiltinAttr<int32, '.corner.radial_prev'>
   alloc(count: int32, clear: boolean): void
-  alloc(): int32
 }

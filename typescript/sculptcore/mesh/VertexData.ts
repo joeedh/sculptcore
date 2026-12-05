@@ -14,8 +14,8 @@ type int16 = number
 type uint16 = number
 type int32 = number
 type uint32 = number
-type int64 = number
-type uint64 = number
+type int64 = bigint
+type uint64 = bigint
 type float = number
 type double = number
 
@@ -28,5 +28,4 @@ export interface VertexData {
   no: BuiltinAttr<float3, 'normals'>
   e: BuiltinAttr<int32, '.vert.e'>
   alloc(count: int32, clear: boolean): void
-  alloc(): int32
 }
