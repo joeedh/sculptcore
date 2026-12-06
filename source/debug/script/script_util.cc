@@ -161,12 +161,12 @@ std::string joinPath(const char *base, const char *rel)
  * (plan 2026-07-26-0909 §9.1): one-ring normal roughness of the live surface
  * *and* of the derived displacement base, plus the live-only fidelity guard so
  * a quieter base can't be won by depositing less displacement. */
-static void reportRoughness(Scene &scene,
-                            const char *tag,
-                            const Vector<float3> &centers,
-                            float radius,
-                            float3 up,
-                            float rest)
+void reportRoughness(Scene &scene,
+                     const char *tag,
+                     const Vector<float3> &centers,
+                     float radius,
+                     float3 up,
+                     float rest)
 {
   Vector<int> region;
   collectRegion(scene.mesh, centers, radius, region);

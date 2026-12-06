@@ -16,6 +16,7 @@
 
 #include "remesh_debug_config.h"
 
+#ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -23,6 +24,11 @@
 #define NOMINMAX // keep windows.h min/max macros from shadowing std::min/std::max
 #endif
 #include <windows.h>
+#elif defined(__APPLE__)
+#include <mach-o/dyld.h>
+#else
+#include <unistd.h>
+#endif
 
 #include <algorithm>
 #include <cstdio>
@@ -36,27 +42,46 @@ using litestl::math::float3;
 
 namespace {
 
-std::wstring widen(const std::string &s)
-{
-  if (s.empty()) {
-    return std::wstring();
-  }
-  int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), nullptr, 0);
-  std::wstring w(n, 0);
-  MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), w.data(), n);
-  return w;
-}
-
-std::wstring wf(float v)
+std::string argf(float v)
 {
   char buf[32];
   std::snprintf(buf, sizeof(buf), "%.9g", v);
-  return widen(buf);
+  return buf;
 }
 
-std::wstring wb(bool b)
+std::string argb(bool b)
 {
-  return b ? L"1" : L"0";
+  return b ? "1" : "0";
+}
+
+std::string toUtf8(const fs::path &p)
+{
+  std::u8string u = p.u8string();
+  return std::string(u.begin(), u.end());
+}
+
+/** Directory holding the running executable, or "." if it cannot be found. */
+fs::path exeDir()
+{
+  fs::path exe;
+#ifdef _WIN32
+  wchar_t buf[MAX_PATH];
+  DWORD n = GetModuleFileNameW(nullptr, buf, MAX_PATH);
+  exe = fs::path(std::wstring(buf, n));
+#elif defined(__APPLE__)
+  char buf[4096];
+  uint32_t size = sizeof(buf);
+  if (_NSGetExecutablePath(buf, &size) == 0) {
+    exe = fs::path(buf);
+  }
+#else
+  char buf[4096];
+  ssize_t n = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
+  if (n > 0) {
+    exe = fs::path(std::string(buf, size_t(n)));
+  }
+#endif
+  return exe.empty() ? fs::path(".") : exe.parent_path();
 }
 
 // First whitespace-delimited token + the (trimmed) remainder.
@@ -119,21 +144,16 @@ void RemeshApp::updateStats()
   }
 }
 
-std::wstring RemeshApp::remeshCliPath()
+std::string RemeshApp::remeshCliPath()
 {
   // Prefer the cli's own build output (picks up a `remesh_cli`-only rebuild
   // while the app runs); fall back to the copy staged next to the app exe
   // (a deployed/moved app, where the build path no longer exists).
   std::error_code ec;
   if (fs::exists(REMESH_DBG_CLI_PATH, ec)) {
-    return widen(REMESH_DBG_CLI_PATH);
+    return REMESH_DBG_CLI_PATH;
   }
-  wchar_t buf[MAX_PATH];
-  DWORD n = GetModuleFileNameW(nullptr, buf, MAX_PATH);
-  std::wstring exe(buf, n);
-  size_t slash = exe.find_last_of(L"\\/");
-  std::wstring dir = slash == std::wstring::npos ? L"." : exe.substr(0, slash);
-  return dir + L"\\remesh_cli.exe";
+  return toUtf8(exeDir() / ("remesh_cli" REMESH_DBG_EXE_SUFFIX));
 }
 
 std::string RemeshApp::assetPath(const std::string &name) const
@@ -262,8 +282,8 @@ bool RemeshApp::importAsset(const std::string &srcPath, std::string &err)
 }
 
 bool RemeshApp::startJob(Job kind,
-                         const std::wstring &exe,
-                         const std::vector<std::wstring> &args,
+                         const std::string &exe,
+                         const std::vector<std::string> &args,
                          const std::string &label)
 {
   proc_.kill(); // join + clean any prior finished job before reusing proc_
@@ -294,112 +314,112 @@ bool RemeshApp::runRemesh(std::string &err)
   }
   std::string name = assets[selected];
   currentAssetName_ = name;
-  std::vector<std::wstring> args = {
-      L"--input",
-      widen(assetPath(name)),
-      L"--name",
-      widen(name),
-      L"--outdir",
-      widen(REMESH_DBG_RESULTS_DIR),
-      L"--target",
-      wf(params.target_edge_length),
-      L"--target-quads",
-      widen(std::to_string(params.target_quad_count)),
-      L"--curvature",
-      wb(params.use_curvature),
-      L"--sharp",
-      wb(params.use_sharp_features),
-      L"--sharp-angle",
-      wf(params.sharp_angle),
-      L"--feature-hysteresis",
-      wf(params.feature_hysteresis),
-      L"--feature-min-chain",
-      widen(std::to_string(params.feature_min_chain)),
-      L"--density",
-      wb(params.use_density),
-      L"--quant-direct",
-      wb(params.quantize_direct_rounding),
+  std::vector<std::string> args = {
+      "--input",
+      assetPath(name),
+      "--name",
+      name,
+      "--outdir",
+      REMESH_DBG_RESULTS_DIR,
+      "--target",
+      argf(params.target_edge_length),
+      "--target-quads",
+      std::to_string(params.target_quad_count),
+      "--curvature",
+      argb(params.use_curvature),
+      "--sharp",
+      argb(params.use_sharp_features),
+      "--sharp-angle",
+      argf(params.sharp_angle),
+      "--feature-hysteresis",
+      argf(params.feature_hysteresis),
+      "--feature-min-chain",
+      std::to_string(params.feature_min_chain),
+      "--density",
+      argb(params.use_density),
+      "--quant-direct",
+      argb(params.quantize_direct_rounding),
       // CLI flag takes degrees; the param stores radians.
-      L"--untangle-max-dev",
-      wf(params.untangle_field_max_dev * (180.0f / 3.14159265f)),
-      L"--reproject",
-      wb(params.reproject),
-      L"--cap-odd",
-      wb(params.cap_odd_holes),
-      L"--smooth",
-      widen(std::to_string(params.smooth_iterations)),
-      L"--smooth-strength",
-      wf(params.smooth_strength),
-      L"--seed",
-      widen(std::to_string((unsigned long)params.seed)),
-      L"--triage",
-      wb(params.triage),
-      L"--triage-weld-rel",
-      wf(params.triage_weld_rel),
-      L"--triage-min-component-frac",
-      wf(params.triage_min_component_frac),
-      L"--hole-fill",
-      wf(params.input_hole_fill_max_frac),
-      L"--per-component",
-      wb(params.per_component),
-      L"--curvature-smooth-iters",
-      widen(std::to_string(params.curvature_smooth_iters)),
-      L"--curvature-smooth-lambda",
-      wf(params.curvature_smooth_lambda),
-      L"--field-smoothness",
-      wf(params.field_smoothness),
-      L"--curvature-weight",
-      wf(params.curvature_weight),
-      L"--singularity-cancel",
-      wb(params.singularity_cancel),
-      L"--singularity-cancel-max-sep",
-      wf(params.singularity_cancel_max_sep),
-      L"--auto-density",
-      wb(params.auto_density),
-      L"--density-min",
-      wf(params.density_min),
-      L"--density-max",
-      wf(params.density_max),
-      L"--density-gradation",
-      wf(params.density_gradation),
-      L"--density-gradation-iters",
-      widen(std::to_string(params.density_gradation_iters)),
-      L"--pre-remesh",
-      wb(params.pre_remesh),
-      L"--pre-remesh-target",
-      wf(params.pre_remesh_target),
-      L"--pre-remesh-iters",
-      widen(std::to_string(params.pre_remesh_iters)),
-      L"--pre-remesh-density",
-      wb(params.pre_remesh_density),
-      L"--pre-remesh-gradation",
-      wf(params.pre_remesh_gradation),
-      L"--pre-remesh-gradation-iters",
-      widen(std::to_string(params.pre_remesh_gradation_iters)),
-      L"--pre-remesh-align",
-      wf(params.pre_remesh_align),
-      L"--pre-remesh-field-cadence",
-      widen(std::to_string(params.pre_remesh_field_cadence)),
-      L"--pre-remesh-bootstrap-iters",
-      widen(std::to_string(params.pre_remesh_bootstrap_iters)),
-      L"--pre-remesh-smooth-iters",
-      widen(std::to_string(params.pre_remesh_smooth_iters)),
-      L"--pre-remesh-smooth-lambda",
-      wf(params.pre_remesh_smooth_lambda),
-      L"--pre-remesh-converge-eps",
-      wf(params.pre_remesh_converge_eps),
-      L"--pre-remesh-preserve-features",
-      wb(params.pre_remesh_preserve_features),
-      L"--pre-remesh-sharp-angle",
-      wf(params.pre_remesh_sharp_angle),
-      L"--pre-remesh-trace",
-      wb(params.pre_remesh_trace),
-      L"--pre-remesh-anchors",
-      wb(params.pre_remesh_anchors),
-      L"--auto-retry",
-      wb(params.auto_retry),
-      L"--max-attempts",
-      widen(std::to_string(params.max_attempts)),
+      "--untangle-max-dev",
+      argf(params.untangle_field_max_dev * (180.0f / 3.14159265f)),
+      "--reproject",
+      argb(params.reproject),
+      "--cap-odd",
+      argb(params.cap_odd_holes),
+      "--smooth",
+      std::to_string(params.smooth_iterations),
+      "--smooth-strength",
+      argf(params.smooth_strength),
+      "--seed",
+      std::to_string((unsigned long)params.seed),
+      "--triage",
+      argb(params.triage),
+      "--triage-weld-rel",
+      argf(params.triage_weld_rel),
+      "--triage-min-component-frac",
+      argf(params.triage_min_component_frac),
+      "--hole-fill",
+      argf(params.input_hole_fill_max_frac),
+      "--per-component",
+      argb(params.per_component),
+      "--curvature-smooth-iters",
+      std::to_string(params.curvature_smooth_iters),
+      "--curvature-smooth-lambda",
+      argf(params.curvature_smooth_lambda),
+      "--field-smoothness",
+      argf(params.field_smoothness),
+      "--curvature-weight",
+      argf(params.curvature_weight),
+      "--singularity-cancel",
+      argb(params.singularity_cancel),
+      "--singularity-cancel-max-sep",
+      argf(params.singularity_cancel_max_sep),
+      "--auto-density",
+      argb(params.auto_density),
+      "--density-min",
+      argf(params.density_min),
+      "--density-max",
+      argf(params.density_max),
+      "--density-gradation",
+      argf(params.density_gradation),
+      "--density-gradation-iters",
+      std::to_string(params.density_gradation_iters),
+      "--pre-remesh",
+      argb(params.pre_remesh),
+      "--pre-remesh-target",
+      argf(params.pre_remesh_target),
+      "--pre-remesh-iters",
+      std::to_string(params.pre_remesh_iters),
+      "--pre-remesh-density",
+      argb(params.pre_remesh_density),
+      "--pre-remesh-gradation",
+      argf(params.pre_remesh_gradation),
+      "--pre-remesh-gradation-iters",
+      std::to_string(params.pre_remesh_gradation_iters),
+      "--pre-remesh-align",
+      argf(params.pre_remesh_align),
+      "--pre-remesh-field-cadence",
+      std::to_string(params.pre_remesh_field_cadence),
+      "--pre-remesh-bootstrap-iters",
+      std::to_string(params.pre_remesh_bootstrap_iters),
+      "--pre-remesh-smooth-iters",
+      std::to_string(params.pre_remesh_smooth_iters),
+      "--pre-remesh-smooth-lambda",
+      argf(params.pre_remesh_smooth_lambda),
+      "--pre-remesh-converge-eps",
+      argf(params.pre_remesh_converge_eps),
+      "--pre-remesh-preserve-features",
+      argb(params.pre_remesh_preserve_features),
+      "--pre-remesh-sharp-angle",
+      argf(params.pre_remesh_sharp_angle),
+      "--pre-remesh-trace",
+      argb(params.pre_remesh_trace),
+      "--pre-remesh-anchors",
+      argb(params.pre_remesh_anchors),
+      "--auto-retry",
+      argb(params.auto_retry),
+      "--max-attempts",
+      std::to_string(params.max_attempts),
   };
   if (!startJob(Job::Remesh, remeshCliPath(), args, "remeshing " + name)) {
     err = status;
@@ -420,8 +440,8 @@ bool RemeshApp::meshyGen(const std::string &prompt, std::string &err)
   }
   std::string script =
       (fs::path(REMESH_DBG_TOOLS_DIR) / "meshy_gen.mjs").generic_string();
-  std::vector<std::wstring> args = {widen(script), L"--prompt", widen(prompt)};
-  if (!startJob(Job::Meshy, L"node", args, "meshy: " + prompt)) {
+  std::vector<std::string> args = {script, "--prompt", prompt};
+  if (!startJob(Job::Meshy, "node", args, "meshy: " + prompt)) {
     err = status;
     return false;
   }

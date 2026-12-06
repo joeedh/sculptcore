@@ -10,6 +10,8 @@
 
 #include <vulkan/vulkan.h>
 
+#include <string>
+
 namespace sculptcore::debug_app {
 
 struct Scene;
@@ -39,12 +41,15 @@ private:
   static void recordHook(void *user, VkCommandBuffer cb);
   void drawPanel();
   void doImport();
+  void importFile(const std::string &path);
 
   Scene *scene_;
   RemeshApp *app_;
   VkDescriptorPool descriptorPool_ = VK_NULL_HANDLE;
   bool initialized_ = false;
   bool frameOpen_ = false;
+  bool showPathEntry_ = false; // POSIX fallback when no desktop picker exists
+  char importPath_[1024] = {};
 };
 
 } // namespace sculptcore::debug_app
