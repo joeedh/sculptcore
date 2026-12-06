@@ -91,6 +91,9 @@ function parseArgs(argv) {
     else if (k === '--density-gradation') a.densityGradation = parseFloat(next())
     else if (k === '--density-gradation-iters') a.densityGradationIters = parseInt(next(), 10)
     else if (k === '--quant-direct') a.quantDirect = next() !== '0'
+    else if (k === '--inj-iters') a.injIters = parseInt(next(), 10)
+    else if (k === '--seam-relax-iters') a.seamRelaxIters = parseInt(next(), 10)
+    else if (k === '--local-untangle-iters') a.localUntangleIters = parseInt(next(), 10)
     else if (k === '--cap-odd') a.capOdd = next() !== '0'
     else if (k === '--preset') a.preset = next()
     else if (k === '--list') a.list = true
@@ -125,6 +128,9 @@ function usage() {
   --density-gradation <f>          Tier-3b bound size growth rate (0=off)
   --density-gradation-iters <int>  Tier-3b limiter sweep cap
   --quant-direct <0|1>             M5 one-shot DIRECT rounding (miq.md Q4)
+  --inj-iters <int>                M5 injectivity stiffening rounds (-1 = default)
+  --seam-relax-iters <int>         M5 Tier-1b seam relaxation rounds (-1 = default)
+  --local-untangle-iters <int>     M5 Tier-3 local untangle steps (-1 = default)
   --cap-odd <0|1>                  M6 odd-rim cap (Tier-6 default A/B)
   --preset <name>                  Tier-8b preset bundle for every asset
                                    (per-asset corpus.json params still override)
@@ -272,6 +278,9 @@ function main() {
   if (args.densityGradation != null) globalParams['density-gradation'] = args.densityGradation
   if (args.densityGradationIters != null) globalParams['density-gradation-iters'] = args.densityGradationIters
   if (args.quantDirect != null) globalParams['quant-direct'] = args.quantDirect ? 1 : 0
+  if (args.injIters != null) globalParams['inj-iters'] = args.injIters
+  if (args.seamRelaxIters != null) globalParams['seam-relax-iters'] = args.seamRelaxIters
+  if (args.localUntangleIters != null) globalParams['local-untangle-iters'] = args.localUntangleIters
   if (args.capOdd != null) globalParams['cap-odd'] = args.capOdd ? 1 : 0
   // The CLI applies --preset in a pre-scan, so flag order is irrelevant:
   // per-asset corpus.json params override the preset regardless of position.

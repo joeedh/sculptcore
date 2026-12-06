@@ -121,6 +121,10 @@ void usage()
       "(default 0)\n"
       "  --untangle-max-dev <deg>  max ARAP-untangle deviation from the field, "
       "degrees; >=45 = legacy unclamped (default 10)\n"
+      "  --inj-iters <int>       M5 injectivity stiffening rounds (default -1 =\n"
+      "                          quantizer default)\n"
+      "  --seam-relax-iters <int>  M5 Tier-1b seam relaxation rounds (default -1)\n"
+      "  --local-untangle-iters <int>  M5 Tier-3 local untangle steps (default -1)\n"
       "  --reproject <0|1>       snap output onto input surface (default 1)\n"
       "  --cap-odd <0|1>         close odd holes too, paired all-quad (default 1;\n"
       "                          0 = strict all-quad, odd rims left open)\n"
@@ -257,6 +261,12 @@ int main(int argc, char **argv)
       params.reproject = toBool(next("--reproject"));
     else if (a == "--cap-odd")
       params.cap_odd_holes = toBool(next("--cap-odd"));
+    else if (a == "--inj-iters")
+      params.quant_inj_iters = std::atoi(next("--inj-iters"));
+    else if (a == "--seam-relax-iters")
+      params.quant_seam_relax_iters = std::atoi(next("--seam-relax-iters"));
+    else if (a == "--local-untangle-iters")
+      params.quant_local_untangle_iters = std::atoi(next("--local-untangle-iters"));
     else if (a == "--smooth")
       params.smooth_iterations = std::atoi(next("--smooth"));
     else if (a == "--smooth-strength")

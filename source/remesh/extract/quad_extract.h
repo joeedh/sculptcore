@@ -65,6 +65,29 @@ struct ExtractStats {
   int holes_open_size = 0;     // n < 3 or n > the cap-loop limit
   int holes_open_untraced = 0; // rim trace failed (tangled boundary)
   int cap_max_fan = 0;         // largest center-fan rim emitted while capping
+
+  // Hole census (plans/quad-dual-extraction-2026-12-05-2328.md, Phase 0).
+  // Quarter-index cones by the lattice class of their chart position:
+  int cones_z2 = 0;    // on Z^2
+  int cones_half = 0;  // on (Z+1/2)^2, a dual lattice point
+  int cones_mixed = 0; // one coordinate integer, the other not (or neither)
+  // Cones with |index| above a quarter, by the same classes:
+  int cones_hi_z2 = 0;
+  int cones_hi_half = 0;
+  int cones_hi_mixed = 0;
+  // Work faces clipGridLines emitted nothing for, by cause:
+  int skip_fold = 0;       // negative chart area
+  int skip_degenerate = 0; // |chart area| <= 1e-9
+  int skip_span = 0;       // spans more than 64 cells
+  // Every sized, non-border rim, by what the skipped faces around it hold:
+  int rims_cone_benign = 0;  // one Z^2 cone, even rim
+  int rims_cone_half = 0;    // a half-integer or mixed cone
+  int rims_cone_half_fold = 0; // the rims_cone_half ones with folded faces too
+  int rims_fold = 0;         // folded faces, no cone, net chart area > 0
+  int rims_fold_cones = 0;   // Z^2 cones only, but several or an odd rim
+  int rims_reverted = 0;     // no cone, net chart area <= 0
+  int rims_span = 0;         // only over-span faces
+  int rims_unattributed = 0; // no skipped face nearby (stitch/weld defect)
   bool ok = false;
 };
 

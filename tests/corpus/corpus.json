@@ -18,6 +18,30 @@
     },
 
     {
+      "name": "fox",
+      "asset": "an-elegant-fox-character.obj",
+      "category": "meshy-character",
+      "note": "Dense Meshy-style character with about a thousand cones at 15k quads. Fold repair dominates its pipeline time, and it carries the most spurious cap rims in the corpus.",
+      "params": { "target-quads": 15000, "pre-remesh": 1 }
+    },
+
+    {
+      "name": "fandisk",
+      "asset": "fandisk.obj",
+      "category": "hard-surface",
+      "note": "CAD part with sharp creases. Exercises feature-aligned fields and cones pinned near feature curves.",
+      "params": { "target-quads": 15000, "sharp": 1, "feature-hysteresis": 0.2618, "feature-min-chain": 3 }
+    },
+
+    {
+      "name": "rockerarm",
+      "asset": "rockerarm.obj",
+      "category": "hard-surface",
+      "note": "Genus-1 CAD part with sharp creases. Covers non-trivial topology on a hard-surface input.",
+      "params": { "target-quads": 15000, "sharp": 1, "feature-hysteresis": 0.2618, "feature-min-chain": 3 }
+    },
+
+    {
       "name": "raw-scan",
       "asset": "scan_raw.obj",
       "category": "photogrammetry-scan",

@@ -127,6 +127,10 @@ bool writeManifest(const char *path,
   std::fprintf(
       f, "    \"quantize_direct_rounding\": %s,\n", jb(p.quantize_direct_rounding));
   std::fprintf(f, "    \"untangle_field_max_dev\": %.9g,\n", p.untangle_field_max_dev);
+  std::fprintf(f, "    \"quant_inj_iters\": %d,\n", p.quant_inj_iters);
+  std::fprintf(f, "    \"quant_seam_relax_iters\": %d,\n", p.quant_seam_relax_iters);
+  std::fprintf(
+      f, "    \"quant_local_untangle_iters\": %d,\n", p.quant_local_untangle_iters);
   std::fprintf(f, "    \"reproject\": %s,\n", jb(p.reproject));
   std::fprintf(f, "    \"cap_odd_holes\": %s,\n", jb(p.cap_odd_holes));
   std::fprintf(f, "    \"smooth_iterations\": %d,\n", p.smooth_iterations);
@@ -308,7 +312,24 @@ bool writeManifest(const char *path,
   std::fprintf(f, "      \"holes_open_odd\": %d,\n", ex.holes_open_odd);
   std::fprintf(f, "      \"holes_open_size\": %d,\n", ex.holes_open_size);
   std::fprintf(f, "      \"holes_open_untraced\": %d,\n", ex.holes_open_untraced);
-  std::fprintf(f, "      \"cap_max_fan\": %d\n", ex.cap_max_fan);
+  std::fprintf(f, "      \"cap_max_fan\": %d,\n", ex.cap_max_fan);
+  std::fprintf(f, "      \"cones_z2\": %d,\n", ex.cones_z2);
+  std::fprintf(f, "      \"cones_half\": %d,\n", ex.cones_half);
+  std::fprintf(f, "      \"cones_mixed\": %d,\n", ex.cones_mixed);
+  std::fprintf(f, "      \"cones_hi_z2\": %d,\n", ex.cones_hi_z2);
+  std::fprintf(f, "      \"cones_hi_half\": %d,\n", ex.cones_hi_half);
+  std::fprintf(f, "      \"cones_hi_mixed\": %d,\n", ex.cones_hi_mixed);
+  std::fprintf(f, "      \"skip_fold\": %d,\n", ex.skip_fold);
+  std::fprintf(f, "      \"skip_degenerate\": %d,\n", ex.skip_degenerate);
+  std::fprintf(f, "      \"skip_span\": %d,\n", ex.skip_span);
+  std::fprintf(f, "      \"rims_cone_benign\": %d,\n", ex.rims_cone_benign);
+  std::fprintf(f, "      \"rims_cone_half\": %d,\n", ex.rims_cone_half);
+  std::fprintf(f, "      \"rims_cone_half_fold\": %d,\n", ex.rims_cone_half_fold);
+  std::fprintf(f, "      \"rims_fold\": %d,\n", ex.rims_fold);
+  std::fprintf(f, "      \"rims_fold_cones\": %d,\n", ex.rims_fold_cones);
+  std::fprintf(f, "      \"rims_reverted\": %d,\n", ex.rims_reverted);
+  std::fprintf(f, "      \"rims_span\": %d,\n", ex.rims_span);
+  std::fprintf(f, "      \"rims_unattributed\": %d\n", ex.rims_unattributed);
   std::fprintf(f, "    },\n");
   // Tier-8 retry trail: one entry per attempt (attempts_run == 0 when the
   // retry loop was off); attempts[winner] produced the output above.

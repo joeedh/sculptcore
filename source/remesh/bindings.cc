@@ -33,6 +33,9 @@ litestl::binding::types::Struct<RemeshParams> *RemeshParams::defineBindings()
   BIND_STRUCT_MEMBER(st, use_density);
   BIND_STRUCT_MEMBER(st, quantize_direct_rounding);
   BIND_STRUCT_MEMBER(st, untangle_field_max_dev);
+  BIND_STRUCT_MEMBER(st, quant_inj_iters);
+  BIND_STRUCT_MEMBER(st, quant_seam_relax_iters);
+  BIND_STRUCT_MEMBER(st, quant_local_untangle_iters);
   BIND_STRUCT_MEMBER(st, reproject);
   BIND_STRUCT_MEMBER(st, cap_odd_holes);
   BIND_STRUCT_MEMBER(st, smooth_iterations);

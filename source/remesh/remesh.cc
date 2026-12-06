@@ -400,6 +400,12 @@ static mesh::Mesh *quadRemeshAttempt(mesh::Mesh &input,
     qp.seam_relax_iters = 0;
     qp.local_untangle_iters = 0;
   }
+  if (params.quant_inj_iters >= 0)
+    qp.inj_iters = params.quant_inj_iters;
+  if (params.quant_seam_relax_iters >= 0)
+    qp.seam_relax_iters = params.quant_seam_relax_iters;
+  if (params.quant_local_untangle_iters >= 0)
+    qp.local_untangle_iters = params.quant_local_untangle_iters;
   QuantizeStats qs = computeQuantization(*work, qp);
   if (params.fast_quantize && !params.quantize_direct_rounding && !qs.feasible) {
     // DIRECT couldn't reach an integral map — pay for one greedy run rather

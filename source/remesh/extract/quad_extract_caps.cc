@@ -203,6 +203,7 @@ void capHoles(QuadExtractCtx &ctx)
     rimOdd.append((n & 1) ? 1 : 0);
     rimPaired.append(0);
   }
+  censusRims(ctx, simple, rimSized, rimBorder);
   // Dual strip walk: enter a quad through one edge, exit the opposite, cross
   // radially; stops at a boundary edge (returned) or fails (-1) on a
   // non-quad, degenerate quad, or self-crossing strip.

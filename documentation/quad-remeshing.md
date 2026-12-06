@@ -195,6 +195,7 @@ Extraction / output (M5/M6):
 |-------|---------|---------|
 | `quantize_direct_rounding` | `false` | one-shot DIRECT rounding instead of greedy batches (see *Quantization rounding* below) |
 | `untangle_field_max_dev` | `0.1745` (10°) | max angle (radians) the ARAP untangle retarget may keep off the nearest field-aligned rotation; `>= π/4` = legacy unclamped (quads may sit 45° off the field) |
+| `quant_inj_iters` / `quant_seam_relax_iters` / `quant_local_untangle_iters` | `-1` | M5 fold-repair rounds (injectivity stiffening, Tier-1b seam relaxation, Tier-3 local untangle); `-1` keeps the quantizer's value (25 / 4 / 80, or 5 / 0 / 0 under `fast_quantize`), `0` turns the stage off |
 | `reproject`           | `true` | snap output back onto the input surface (off = debugging) |
 | `cap_odd_holes`       | `true` | close odd-length cap rims too: rims pair up per component via quad-strip ladder splits, unpairable rims chord-split into fan-sized pieces and close with one cap triangle each (watertight by default; `false` = strict all-quad, odd rims left open) |
 | `smooth_iterations`   | `2` | Laplacian passes interleaved with reprojection |
@@ -388,8 +389,11 @@ remesh_cli --input <obj> [options]
   --sharp <0|1>           pin field to sharp edges/boundaries (default 1)
   --sharp-angle <float>   sharp dihedral threshold, radians (default 0.785)
   --density <0|1>         use per-vertex density map (default 0)
+  --inj-iters <int>       M5 injectivity stiffening rounds (default -1)
+  --seam-relax-iters <int>  M5 Tier-1b seam relaxation rounds (default -1)
+  --local-untangle-iters <int>  M5 Tier-3 local untangle steps (default -1)
   --reproject <0|1>       snap output onto input surface (default 1)
-  --cap-odd <0|1>         close odd holes w/ one tri each (default 0)
+  --cap-odd <0|1>         close odd holes too, paired all-quad (default 1)
   --smooth <int>          reprojection smoothing iterations (default 2)
   --smooth-strength <f>   per-iteration smoothing step 0..1 (default 0.5)
   --seed <uint>           determinism seed (default 1)
@@ -443,8 +447,13 @@ time), `duration_ms`, and the blocks:
   `rounds`, `residual`, `full_refactors`, `updowns`, `back_solves`,
   `tier1b_probes`, the local-GS profile `gs_*`, the re-sort profile
   `resort_*` — and the volatile `*_ms` phase wall-clocks, which stay
-  manifest-only, never in `metrics.csv`), and a `stages`
-  map of per-stage status (`copy`/`triage`/.../`reproject` → `ok`/`failed`/`skipped`)
+  manifest-only, never in `metrics.csv`), an `extract` sub-block with the
+  `ExtractStats` counters (`remesh/extract/quad_extract.h`), and a `stages`
+  map of per-stage status (`copy`/`triage`/.../`reproject` → `ok`/`failed`/`skipped`).
+  The `extract` block's hole census counts cones by the lattice class of their
+  chart position (`cones_*` for quarter-index cones, `cones_hi_*` for the rest),
+  work faces the lattice clip skipped (`skip_*`), and every sized, non-border rim
+  by what lies within 1.5 edge lengths of it (`rims_*`), all before capping
 
 A clean pipeline failure (no output mesh, e.g. `extract_no_lattice`) still writes
 a manifest: the `validation`/`output` blocks are default-valued and the `run`

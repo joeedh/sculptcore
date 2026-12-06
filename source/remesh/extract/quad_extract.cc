@@ -103,6 +103,7 @@ mesh::Mesh *extractQuadMesh(Mesh &m, const ExtractParams &params, ExtractStats &
   }
 
   clipGridLines(ctx);
+  censusCones(ctx);
 
   int NG = int(ctx.gvpos.size());
   if (NG == 0)

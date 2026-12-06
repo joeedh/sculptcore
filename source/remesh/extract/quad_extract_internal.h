@@ -143,13 +143,18 @@ struct Arc {
   float3 tan;
 };
 
+/** Why `clipGridLines` emitted nothing for a work face. */
+enum FaceSkip : char { SKIP_NONE = 0, SKIP_FOLD, SKIP_DEGENERATE, SKIP_SPAN };
+
 /** Carries the extractor's state from one stage to the next. */
 struct QuadExtractCtx {
   Mesh &m;
   const ExtractParams &params;
   ExtractStats &stats;
 
-  Vector<float2> guv; // re-gauged chart, indexed by corner
+  Vector<float2> guv;    // re-gauged chart, indexed by corner
+  Vector<char> faceSkip; // FaceSkip per work face, filled by clipGridLines
+  Vector<char> coneClass; // per work vert: 0 Z^2, 1 half, 2 mixed; -1 for non-cones
   double tol = 0.0;   // 3D weld tolerance
   double invcell = 0.0;
 
@@ -185,5 +190,18 @@ void walkCells(QuadExtractCtx &ctx);
 
 /** Classifies each boundary rim of ctx.out and caps the spurious ones. */
 void capHoles(QuadExtractCtx &ctx);
+
+/** Counts the cones (`pole_index != 0`) by the lattice class of their gauged
+ * chart position (integer, half-integer, or mixed per axis) and records each
+ * vertex's class in `coneClass`. */
+void censusCones(QuadExtractCtx &ctx);
+
+/** Attributes each sized, non-border rim in `rims` to the skipped work faces and
+ * cones near it and counts the rims by cause into the `rims_*` stats. Runs before
+ * capping mutates the rims. */
+void censusRims(QuadExtractCtx &ctx,
+                const Vector<Vector<int>> &rims,
+                const Vector<char> &rimSized,
+                const Vector<char> &rimBorder);
 
 } // namespace sculptcore::remesh::extract_internal

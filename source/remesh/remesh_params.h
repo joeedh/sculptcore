@@ -65,6 +65,14 @@ struct RemeshParams {
    * (quads may sit up to 45 degrees off the cross field). */
   float untangle_field_max_dev = 0.17453293f;
 
+  /* M5 fold-repair rounds: injectivity stiffening, Tier-1b seam relaxation and
+   * Tier-3 local untangle (QuantizeParams::inj_iters, seam_relax_iters,
+   * local_untangle_iters). -1 keeps the quantizer's own value, or the
+   * fast_quantize one. */
+  int quant_inj_iters = -1;
+  int quant_seam_relax_iters = -1;
+  int quant_local_untangle_iters = -1;
+
   /* M6: snap each output vertex back onto the input surface via the BVH
    * closest-point query. Off = leave extracted positions as-is (debugging). */
   bool reproject = true;

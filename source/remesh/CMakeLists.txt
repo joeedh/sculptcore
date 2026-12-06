@@ -55,6 +55,7 @@ set(SRC
   extract/quad_extract.cc
   extract/quad_extract_lattice.cc
   extract/quad_extract_caps.cc
+  extract/quad_extract_census.cc
   extract/reproject.cc
   c-api/remesh_c_api.cc
 )

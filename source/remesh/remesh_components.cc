@@ -351,6 +351,23 @@ void mergeComponentReport(RemeshRunReport &dst, const RemeshRunReport &src, bool
     de.holes_open_size += se.holes_open_size;
     de.holes_open_untraced += se.holes_open_untraced;
     de.cap_max_fan = std::max(de.cap_max_fan, se.cap_max_fan);
+    de.cones_z2 += se.cones_z2;
+    de.cones_half += se.cones_half;
+    de.cones_mixed += se.cones_mixed;
+    de.cones_hi_z2 += se.cones_hi_z2;
+    de.cones_hi_half += se.cones_hi_half;
+    de.cones_hi_mixed += se.cones_hi_mixed;
+    de.skip_fold += se.skip_fold;
+    de.skip_degenerate += se.skip_degenerate;
+    de.skip_span += se.skip_span;
+    de.rims_cone_benign += se.rims_cone_benign;
+    de.rims_cone_half += se.rims_cone_half;
+    de.rims_cone_half_fold += se.rims_cone_half_fold;
+    de.rims_fold += se.rims_fold;
+    de.rims_fold_cones += se.rims_fold_cones;
+    de.rims_reverted += se.rims_reverted;
+    de.rims_span += se.rims_span;
+    de.rims_unattributed += se.rims_unattributed;
     de.ok = de.ok && se.ok;
   }
 

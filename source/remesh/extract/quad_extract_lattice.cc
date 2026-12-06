@@ -178,6 +178,9 @@ void clipGridLines(QuadExtractCtx &ctx)
     }
   };
 
+  ctx.faceSkip.resize(int(m.f.capacity()));
+  for (int i = 0; i < ctx.faceSkip.size(); i++)
+    ctx.faceSkip[i] = SKIP_NONE;
   for (int f : m.f) {
     int c[3];
     float2 P[3];
@@ -189,8 +192,10 @@ void clipGridLines(QuadExtractCtx &ctx)
     {
       double a = (double(P[1][0]) - P[0][0]) * (double(P[2][1]) - P[0][1]) -
                  (double(P[2][0]) - P[0][0]) * (double(P[1][1]) - P[0][1]);
-      if (a <= 1e-9)
+      if (a <= 1e-9) {
+        ctx.faceSkip[f] = a < -1e-9 ? SKIP_FOLD : SKIP_DEGENERATE;
         continue;
+      }
     }
     float3 fn = cross3(sub3(X[1], X[0]), sub3(X[2], X[0]));
     double umin = std::min({P[0][0], P[1][0], P[2][0]});
@@ -203,8 +208,10 @@ void clipGridLines(QuadExtractCtx &ctx)
     // thousands of grid lines and explode the output; skip it (the cap pass closes
     // the hole). Backstop against upstream over-scale, not a correctness fix.
     const int kMaxSpan = 64;
-    if (umax - umin > kMaxSpan || vmax - vmin > kMaxSpan)
+    if (umax - umin > kMaxSpan || vmax - vmin > kMaxSpan) {
+      ctx.faceSkip[f] = SKIP_SPAN;
       continue;
+    }
     for (int i = int(std::ceil(umin - epsLat)); i <= int(std::floor(umax + epsLat)); i++)
       processLine(f, c, P, X, fn, 0, i);
     for (int j = int(std::ceil(vmin - epsLat)); j <= int(std::floor(vmax + epsLat)); j++)

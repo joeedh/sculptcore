@@ -419,6 +419,15 @@ void RemeshUi::drawPanel()
   tip("Max angle the ARAP fold-untangle may leave quads rotated off the cross "
       "field. 45 = legacy unclamped (quads can sit diagonal to the field); "
       "lower realigns the map as the untangle finishes. Default 10.");
+  ImGui::SliderInt("inj iters", &P.quant_inj_iters, -1, 100);
+  tip("Injectivity stiffening rounds after the integers lock. -1 keeps the "
+      "quantizer default (25, or 5 with fast quantize); 0 turns it off.");
+  ImGui::SliderInt("seam relax iters", &P.quant_seam_relax_iters, -1, 20);
+  tip("Tier-1b seam-integer relaxation rounds. -1 keeps the quantizer default "
+      "(4, or 0 with fast quantize); 0 turns it off.");
+  ImGui::SliderInt("local untangle iters", &P.quant_local_untangle_iters, -1, 400);
+  tip("Tier-3 local fold-patch untangle steps. -1 keeps the quantizer default "
+      "(80, or 0 with fast quantize); 0 turns it off.");
   ImGui::Checkbox("reproject", &P.reproject);
   tip("Snap the extracted quad mesh back onto the input surface so it matches "
       "the original shape. Off leaves it on the (smoother) solve surface.");

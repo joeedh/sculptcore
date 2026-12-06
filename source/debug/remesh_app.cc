@@ -342,6 +342,12 @@ bool RemeshApp::runRemesh(std::string &err)
       // CLI flag takes degrees; the param stores radians.
       "--untangle-max-dev",
       argf(params.untangle_field_max_dev * (180.0f / 3.14159265f)),
+      "--inj-iters",
+      std::to_string(params.quant_inj_iters),
+      "--seam-relax-iters",
+      std::to_string(params.quant_seam_relax_iters),
+      "--local-untangle-iters",
+      std::to_string(params.quant_local_untangle_iters),
       "--reproject",
       argb(params.reproject),
       "--cap-odd",
@@ -753,6 +759,9 @@ std::string RemeshApp::handleCommand(const std::string &line)
       << "use_density=" << int(params.use_density) << "\n"
       << "quantize_direct_rounding=" << int(params.quantize_direct_rounding) << "\n"
       << "untangle_field_max_dev=" << params.untangle_field_max_dev << "\n"
+      << "quant_inj_iters=" << params.quant_inj_iters << "\n"
+      << "quant_seam_relax_iters=" << params.quant_seam_relax_iters << "\n"
+      << "quant_local_untangle_iters=" << params.quant_local_untangle_iters << "\n"
       << "reproject=" << int(params.reproject) << "\n"
       << "cap_odd_holes=" << int(params.cap_odd_holes) << "\n"
       << "smooth_iterations=" << params.smooth_iterations << "\n"
@@ -841,6 +850,12 @@ std::string RemeshApp::handleCommand(const std::string &line)
       params.quantize_direct_rounding = iv != 0;
     } else if (name == "untangle_field_max_dev") {
       params.untangle_field_max_dev = float(d); // radians, like the struct
+    } else if (name == "quant_inj_iters") {
+      params.quant_inj_iters = iv;
+    } else if (name == "quant_seam_relax_iters") {
+      params.quant_seam_relax_iters = iv;
+    } else if (name == "quant_local_untangle_iters") {
+      params.quant_local_untangle_iters = iv;
     } else if (name == "reproject") {
       params.reproject = iv != 0;
     } else if (name == "cap_odd_holes") {
