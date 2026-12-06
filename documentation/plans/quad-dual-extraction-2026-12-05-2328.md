@@ -59,9 +59,16 @@ Measured on the split branch head (temporary census in `extractQuadMesh`,
 | asset (config) | seed | ±1 cones: Z² / (Z+½)² / mixed | other cones: Z² / (Z+½)² / mixed |
 |----------------|-----:|------------------------------:|---------------------------------:|
 | simple-closed (`target 0.2`) | 1–3 | 8 / 12 / 0 | 0 / 0 / 0 |
-| anime-girl (`target-quads 15000`) | 1 | 260 / 216 / 13 | 23 / 2 / 74 |
+| anime-girl (`target-quads 15000`) | 1–3 | 260 / 216 / 13 | 23 / 2 / 74 |
+| fox (`target-quads 15000, pre-remesh 1`) | 1 | 1041 / 1027 / 4 | 15 / 12 / 27 |
+| fox | 2 | 977 / 1044 / 4 | 6 / 17 / 24 |
+| fox | 3 | 266 / 294 / 4 | 16 / 8 / 28 |
+| fandisk (`target-quads 15000, sharp 1`, Tier-7 knobs) | 1–3 | 42 / 40 / 0 | 0 / 0 / 0 |
+| rockerarm (same) | 1–3 | 40 / 44 / 0 | 0 / 0 / 0 |
 
-(The fox, fandisk and rockerarm rows are added as Phase 0 completes.)
+Each row is the last extraction of the run. Across every asset about half of the
+±1 cones sit on (Z + 1/2)², which is what an unconstrained parity of `T0 + T1`
+predicts.
 
 Consequence: both extractors need cones on Z². The dual relaxes the
 fold-free requirement (det+), not SoG. Ray §2.2 assumes a valid map with the same
