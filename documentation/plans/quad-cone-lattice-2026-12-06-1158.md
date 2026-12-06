@@ -315,6 +315,44 @@ Regressions to carry:
   The count derivation was calibrated on a pipeline that lost area to folds.
   Recalibrating it is an open follow-up and is not retuned here.
 
+## Phase 0b/0d on the fixed pipeline (2026-12-06)
+
+Re-run of 0b on the rotation-fixed pipeline (5e9a63b), before Phase 1: the gate set (fox
+and anime-girl at `target-quads 15000, pre-remesh 1`, seeds 1–5), fox under the
+messy-character preset (seeds 1–3), and fandisk, rockerarm and simple-closed over
+`target-quads` 2000/5000/10000/15000/30000. Totals over the runs:
+
+| asset | runs | capped rims | at half/mixed cones | half/mixed cones | Z² cones | rims at Z² cones | Z² rim rate | predicted rims | predicted change | gate |
+|---|---|---|---|---|---|---|---|---|---|---|
+| fox | 5 | 2064 | 2032 | 4423 | 4376 | 32 | 0.7% | 64 | −97% | −48% |
+| anime-girl | 5 | 1342 | 1315 | 2203 | 2252 | 26 | 1.2% | 52 | −96% | −48% |
+| fox-messy | 3 | 731 | 715 | 1081 | 1060 | 13 | 1.2% | 29 | −96% | −48% |
+| fandisk | 5 | 186 | 185 | 186 | 166 | 0 | 0% | 1 | −99% | −50% |
+| rockerarm | 5 | 162 | 161 | 164 | 174 | 0 | 0% | 1 | −99% | −50% |
+| simple-closed | 5 | 55 | 48 | 48 | 52 | 7 | 13.5% | 13 | −76% | −38% |
+
+"Rims at Z² cones" counts `rims_cone_benign + rims_fold_cones`; the 0d
+prediction is capped − at-half + half × Z² rate, and the Phase 2 gate column is
+half of it. On the fixed pipeline no rim is attributed to folds
+(`rims_fold = 0` in every run), so the 27–89% spread the plan carried for fox and
+anime-girl is gone: 98–99% of capped rims are at a half-integer or mixed cone.
+
+Per-seed spread on the gate set (flag off, the paired-noise reference for
+Phase 2):
+
+- fox: capped 276–459, folds 81–630, regular interior fraction 0.857–0.935, field
+  deviation 4.88–5.78°, quantize 15–35 s. Seed 3 is the Tier-5 outlier (no
+  Tier-1b candidates, half the cones).
+- anime-girl: capped 203–368, folds 248–734, regular interior fraction 0.893–0.951, field
+  deviation 4.29–4.63°, quantize 229–327 s, of which Tier-1b is 29–136 s for
+  10–34 accepted moves out of 1.2k–5.7k probes.
+- Stiffening drops 0–54 folds; Tier-3 finds 3.9k movable classes on anime-girl
+  and accepts none, and accepts 0–1 on fox.
+
+Phase 1's smoke runs with the flag on (seed 1) match the predictions: fandisk
+(15000) capped rims 43 → 1, simple-closed (target 0.2) 16 → 2, a subdivided cube
+4 → 1, each with no triangles left.
+
 ## Phase 1: cone locks in the solver
 
 - `QuantizeParams::cone_lattice` (bool, default false until Phase 3).
