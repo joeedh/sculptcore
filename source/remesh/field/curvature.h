@@ -7,7 +7,7 @@
  * (M2):
  *   .remesh.v.kmin_dir, .remesh.v.kmax_dir  (float3, unit, tangent)
  *   .remesh.v.k                              (float2 = (kmin, kmax))
- * See documentation/plans/quad-remeshing.md. Kept Eigen-free in the header; the
+ * See documentation/plans/quad-remeshing/index.md. Kept Eigen-free in the header; the
  * eigensolver is confined to curvature.cc. */
 
 namespace sculptcore::mesh {

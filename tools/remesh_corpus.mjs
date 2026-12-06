@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Quad-remesh corpus batch runner (Tier 0c, plans/quad-remeshing-filtering.md).
+// Quad-remesh corpus batch runner (Tier 0c, plans/quad-remeshing/filtering-tiers-0-4.md).
 //
 // Runs remesh_cli over every available asset in tests/corpus/corpus.json and
 // aggregates their manifests into a metrics table so each tier's review gate has

@@ -1,0 +1,397 @@
+#pragma once
+
+/** Internal state of computeQuantization (quantize_ilp.h), shared by its
+ * translation units: quantize_ilp.cc (driver, setup, write-out),
+ * quantize_ilp_solve.cc (assembly and factorization), quantize_ilp_geom.cc
+ * (per-face Jacobians and the base-system rebuild), quantize_ilp_round.cc
+ * (seamless solve, ARAP untangle, integer rounding) and quantize_ilp_untangle.cc
+ * (Tier-1b, injectivity stiffening, Tier-3). Included only by those files. */
+
+#include "remesh/param/seamless_internal.h"
+#include "remesh/param/seamless_param.h"
+#include "remesh/quantize/quantize_ilp.h"
+#include "remesh/quantize/t_mesh.h"
+
+#include "mesh/attribute_builtin.h"
+#include "mesh/mesh.h"
+
+#include "litestl/math/vector.h"
+#include "litestl/util/task.h"
+#include "litestl/util/vector.h"
+
+#include "eigen/include/eigen5/Eigen/Sparse"
+#include "eigen/include/eigen5/Eigen/SparseCholesky"
+
+#ifndef WASM
+#include <eigen/include/eigen5/Eigen/CholmodSupport>
+#endif
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <vector>
+
+namespace sculptcore::remesh::quantize_internal {
+
+using litestl::math::float2;
+using litestl::math::float3;
+using litestl::math::int2;
+using litestl::util::Vector;
+using sculptcore::mesh::AttrFlag;
+using sculptcore::mesh::AttrType;
+using sculptcore::mesh::BuiltinAttr;
+using sculptcore::mesh::Mesh;
+
+constexpr double PI = 3.14159265358979323846;
+constexpr double HALF_PI = PI * 0.5;
+constexpr double QUARTER_PI = PI * 0.25;
+
+// Reduce an angle to the cross field's fundamental domain (−π/4, π/4].
+inline double reduceQuarter(double x)
+{
+  return x - HALF_PI * std::round(x / HALF_PI);
+}
+
+// A 2x2 matrix [[a, b], [c, d]] for the gauge/period 90-degree rotations.
+struct M2 {
+  double a, b, c, d;
+};
+inline M2 rotM(int k)
+{
+  k = ((k % 4) + 4) % 4;
+  switch (k) {
+  case 0:
+    return {1, 0, 0, 1};
+  case 1:
+    return {0, -1, 1, 0};
+  case 2:
+    return {-1, 0, 0, -1};
+  default:
+    return {0, 1, -1, 0};
+  }
+}
+inline M2 transp(const M2 &m)
+{
+  return {m.a, m.c, m.b, m.d};
+}
+inline M2 negM(const M2 &m)
+{
+  return {-m.a, -m.b, -m.c, -m.d};
+}
+inline M2 mul(const M2 &A, const M2 &B)
+{
+  return {A.a * B.a + A.b * B.c,
+          A.a * B.b + A.b * B.d,
+          A.c * B.a + A.d * B.c,
+          A.c * B.b + A.d * B.d};
+}
+inline void mv(const M2 &A, double x, double y, double &rx, double &ry)
+{
+  rx = A.a * x + A.b * y;
+  ry = A.c * x + A.d * y;
+}
+
+// CCW continuous rotation of a 2D vector by angle ang (for un-gauging).
+inline float2 rotc(double ang, float2 p)
+{
+  double c = std::cos(ang), s = std::sin(ang);
+  return float2(float(c * p[0] - s * p[1]), float(s * p[0] + c * p[1]));
+}
+
+// Add scale * m into the 2x2 block at (class row, class col) of the 2M system.
+inline void addBlock(std::vector<Eigen::Triplet<double>> &trips,
+                     int rcl,
+                     int ccl,
+                     const M2 &m,
+                     double scale)
+{
+  trips.emplace_back(2 * rcl + 0, 2 * ccl + 0, m.a * scale);
+  trips.emplace_back(2 * rcl + 0, 2 * ccl + 1, m.b * scale);
+  trips.emplace_back(2 * rcl + 1, 2 * ccl + 0, m.c * scale);
+  trips.emplace_back(2 * rcl + 1, 2 * ccl + 1, m.d * scale);
+}
+
+using Clock = std::chrono::steady_clock;
+inline double msSince(Clock::time_point t0)
+{
+  return std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
+}
+
+/** Holds the state shared by the computeQuantization stages. computeQuantization
+ * constructs one per call and runs the stage members in the order they are
+ * declared below. */
+struct QuantizeSolver {
+  QuantizeSolver(Mesh &m_,
+                 const QuantizeParams &params_,
+                 QuantizeStats &stats_,
+                 SeamlessSystem &sys_,
+                 QuantGraph &g_,
+                 Clock::time_point t_total_,
+                 Clock::time_point t_prog_);
+
+  /** Runs the initial seamless solve and the Tier-5 seamless fold diagnostic. */
+  void solveSeamless();
+  /** Runs the ARAP untangle continuation when the seamless map folds too much. */
+  void untangleArap();
+  /** Locks every side's translation onto an integer (greedy or DIRECT). */
+  void roundIntegers();
+  /** Runs the Tier-1b seam-integer relaxation. */
+  void relaxSeamIntegers();
+  /** Runs the local-stiffening injectivity pass. */
+  void stiffenInjectivity();
+  /** Runs the Tier-3 local fold-patch re-parametrization. */
+  void reparamFoldPatches();
+  /** Measures the final residual, writes the uv / translation attributes and
+   * fills the diagnostic stats. */
+  void writeResults();
+  /** Frees the native CHOLMOD factors; does nothing on WASM. */
+  void releaseSolver();
+
+  bool progressDue()
+  {
+    if (msSince(t_prog) < 5000.0) {
+      return false;
+    }
+    t_prog = Clock::now();
+    return true;
+  }
+
+  int faceChunkCount(int grain)
+  {
+    return FN > grain ? (FN + grain - 1) / grain : 1;
+  }
+  // body(chunk, begin, end) over faceIds[begin..end); chunks run concurrently.
+  void forFaces(int grain, auto &&body)
+  {
+#ifdef NO_PARALLEL_FOR
+    const int nchunk = faceChunkCount(grain);
+    for (int c = 0; c < nchunk; c++) {
+      int b = c * grain;
+      body(c, b, std::min(FN, b + grain));
+    }
+#else
+    litestl::task::parallel_for(
+        litestl::util::IndexRange(FN),
+        [&](litestl::util::IndexRange range) {
+          body(range.start / grain, range.start, range.start + range.size);
+        },
+        grain);
+#endif
+  }
+  // body(begin, end) over [0, count); chunked like forFaces (no chunk index).
+  void forRange(int count, int grain, auto &&body)
+  {
+#ifdef NO_PARALLEL_FOR
+    (void)grain;
+    body(0, count);
+#else
+    litestl::task::parallel_for(
+        litestl::util::IndexRange(count),
+        [&](litestl::util::IndexRange range) {
+          body(int(range.start), int(range.start + range.size));
+        },
+        grain);
+#endif
+  }
+  static constexpr int kFoldGrain = 512;
+  static constexpr int kBaseGrain = 256;
+  // Shared parallel fold counter; `folded(f)` decides the per-face test.
+  int countFoldsPar(auto &&folded)
+  {
+    Vector<int> partial;
+    partial.resize(faceChunkCount(kFoldGrain));
+    for (int c = 0; c < int(partial.size()); c++) {
+      partial[c] = 0;
+    }
+    forFaces(kFoldGrain, [&](int c, int b, int e) {
+      int nf = 0;
+      for (int i = b; i < e; i++) {
+        nf += folded(faceIds[i]) ? 1 : 0;
+      }
+      partial[c] = nf;
+    });
+    int total = 0;
+    for (int c = 0; c < int(partial.size()); c++) {
+      total += partial[c];
+    }
+    return total;
+  }
+  // Parallel folded-face collection, ascending face order (chunks compact into
+  // disjoint scratch regions; the merge walks chunks in order).
+  void collectFoldedPar(auto &&folded, Vector<int> &out)
+  {
+    const int nchunk = faceChunkCount(kFoldGrain);
+    foldedScratch.resize(FN);
+    foldedChunkN.resize(nchunk);
+    forFaces(kFoldGrain, [&](int c, int b, int e) {
+      int w = b;
+      for (int i = b; i < e; i++) {
+        if (folded(faceIds[i])) {
+          foldedScratch[w++] = faceIds[i];
+        }
+      }
+      foldedChunkN[c] = w - b;
+    });
+    out.clear();
+    for (int c = 0; c < nchunk; c++) {
+      const int b = c * kFoldGrain;
+      for (int k = 0; k < foldedChunkN[c]; k++) {
+        out.append(foldedScratch[b + k]);
+      }
+    }
+  }
+
+  int slotOf(int row, int col);
+  void recordSlots();
+  void assembleBcur();
+  void assemble();
+  void assembleValues();
+  void assembleSystem();
+  void assembleRhs(Eigen::VectorXd &rhs);
+  void appendLockToSystem(int s);
+  bool tryLocalSolve(const Vector<int> &newLocks);
+#ifndef WASM
+  bool factorFull();
+  bool applyPendingLocks();
+  bool solveCurrent();
+#endif
+  bool solveAll(bool fullRefactor);
+  bool solveRhs();
+  bool solveBatch(Eigen::MatrixXd &B);
+  void probeRhs(Eigen::VectorXd &out);
+  bool solveRound(Vector<int> &newLocks);
+
+  bool faceGradX(int f, double &gux, double &guy, double &gvx, double &gvy);
+  void rebuildBase(bool matrixToo);
+  double faceJac(int f, const double *xv = nullptr);
+  double faceJacFast(int f);
+  int countFoldsJ();
+  void realizedT(int s,
+                 double &t1x,
+                 double &t1y,
+                 double &t2x,
+                 double &t2y,
+                 const double *xv = nullptr);
+  double sideAvg(int s, double &ax, double &ay, const double *xv = nullptr);
+
+  Mesh &m;
+  const QuantizeParams &params;
+  QuantizeStats &stats;
+  SeamlessSystem &sys;
+  QuantGraph &g;
+
+  const Clock::time_point t_total;
+  // Solver-primitive time accumulators (filled by the solve members); the
+  // rounding-phase split in stats is the delta of these around the rounding loop.
+  double assemble_acc = 0.0, refactor_acc = 0.0, updown_acc = 0.0, backsolve_acc = 0.0;
+
+  // Liveness: long phases stream throttled running sums to stdout so an
+  // early-killed run still yields usable counters (the manifest is exit-only).
+  Clock::time_point t_prog;
+
+  const int M;
+  const int S;
+  const int N;
+  const double eps;
+  const double inv_len;
+  // Seam penalty makes each cut transition seamless (translation equal at both
+  // endpoints); fix penalty locks a side onto its chosen integer. Capping the fix
+  // penalty at max_lambda is what the over-constrained fallback starves.
+  double lam_seam = 1.0e6;
+  const double lam_fix;
+
+  // Per-side affine operators A = R(period - ga), B = R(-gb): the un-gauged seam
+  // translation of an endpoint corner-pair is t = B x_b - A x_a.
+  Vector<M2> Aop, Bop;
+
+  // Sides locked to an integer (g.t_int[s]) so far.
+  Vector<char> fixed;
+
+  // Frozen face list for the chunked parallel sweeps below. Topology is frozen
+  // for the whole call and chunk boundaries are a pure function of (count,
+  // grain), so per-chunk partials merged in ascending order are deterministic.
+  Vector<int> faceIds;
+  int FN = 0;
+  Vector<int> foldedScratch, foldedChunkN;
+
+  // Base field RHS + base stiffness in class space. The injectivity untangling
+  // pass recomputes both with per-face stiffening weights; they start as the
+  // unweighted M4 system so the rounding phase below is unchanged.
+  Eigen::VectorXd baseBu;
+  Eigen::VectorXd baseBv;
+  std::vector<Eigen::Triplet<double>> baseTripsW;
+
+  // The assembled system is kept alongside the factor (plans/miq.md Q1): every
+  // full assemble rewrites Acur/bcur, and newly-locked sides fold their fix
+  // penalty into Acur incrementally between assembles. The full symmetric
+  // pattern is stored, so Eigen's compressed columns double as CSR rows for the
+  // local GS tier.
+  Eigen::SparseMatrix<double> Acur;
+  Eigen::VectorXd bcur;
+
+  // Slot maps for value-only re-assembly. The pattern never changes, so after
+  // the first assemble every contribution stream's nnz slots are recorded once;
+  // assembleValues() then scatter-adds in assemble()'s exact emission order,
+  // reproducing setFromTriplets' duplicate-collapse bit-for-bit.
+  bool patternReady = false;
+  Vector<int> baseSlotU, baseSlotV; // per baseTripsW entry: (2r,2c) / (2r+1,2c+1)
+  Vector<int> pinSlots, diagSlots;  // pin diagonal images; full diagonal (eps)
+  Vector<int> seamSlots, fixSlots;  // 64 / 32 slots per side
+  Vector<double> seamUnit, fixUnit; // unit-lam values for those slots
+
+  Eigen::VectorXd x;
+  bool all_solved = true;
+
+  Eigen::VectorXd gsRhs;
+  Vector<int> gsQ0, gsQ1, gsSeenList;
+  Vector<char> gsInQ, gsSeen;
+  static constexpr double gs_tol = 1.0e-7;
+  // x is the exact direct solution unless the last accepted solve was local.
+  bool xIsLocal = false;
+
+#ifdef WASM
+  Eigen::SimplicialLLT<Eigen::SparseMatrix<double>> solver;
+  bool analyzed = false;
+#else
+  cholmod_common cc;
+  cholmod_factor *Lsuper = nullptr; // analyzed once; numeric-refactorized
+  cholmod_factor *Lsimp = nullptr;  // simplicial clone; receives updowns
+  cholmod_factor *Lsolve = nullptr; // factor holding all locks; solve target
+  bool dualFactor = false;          // Lsuper is supernodal (AUTO's decision)
+  bool simpCurrent = false;         // Lsimp matches Lsuper's current numerics
+  double convert_acc = 0.0;
+  Vector<int> Pinv; // original row -> factor-permuted row (cholmod_updown ordering)
+  Vector<char> factored;
+  int updown_max_cols = 0;
+#endif
+
+  // Per-face stiffening weight for the injectivity pass (1 = unweighted M4).
+  Vector<double> faceW;
+  bool have_density = false;
+  BuiltinAttr<float, ".remesh.v.density"> density;
+  BuiltinAttr<float, ".remesh.f.theta"> theta;
+
+  // When set, the base-RHS rebuild retargets every face to the nearest proper
+  // rotation of its realized Jacobian instead of the rigid field angle. Off by
+  // default (field-aligned); the ARAP untangle fallback below turns it on when
+  // the field-aligned map folds too much. The rotation target sits beside
+  // wherever the solver already is, so it relaxes folds without fighting the
+  // locked seams — whereas the field angle is what folds the exactly-seamless map.
+  // rot_max_dev caps how far the rotation target may sit from the nearest
+  // field-aligned representative; QUARTER_PI = unclamped (legacy ARAP).
+  bool rot_all = false;
+  double rot_max_dev = QUARTER_PI;
+
+  // Per-face segments of the base stiffness/RHS streams. Geometry + topology
+  // are frozen for the whole call, so each face's triplet/RHS counts (and the
+  // class each RHS entry feeds) never change; the layout mirrors
+  // buildSeamlessSystem's emission order exactly.
+  Vector<int> faceTripOfs, faceRhsOfs, rhsCls;
+  Vector<double> buStream, bvStream;
+  Vector<int> clsRhsOfs, clsRhsIdx;
+
+  // Raw seamless-solve fold count; gates the ARAP untangle fallback.
+  int initFolds = 0;
+};
+
+} // namespace sculptcore::remesh::quantize_internal

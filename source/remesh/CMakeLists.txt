@@ -28,7 +28,10 @@ set(SRC
   PUBLIC quantize/quantize_ilp.h
   PUBLIC extract/quad_extract.h
   PUBLIC extract/reproject.h
+  remesh_internal.h
   remesh.cc
+  remesh_components.cc
+  remesh_sizing.cc
   preremesh.cc
   triage.cc
   bindings.cc
@@ -42,8 +45,16 @@ set(SRC
   param/seamless_param.cc
   param/seamless_internal.cc
   quantize/t_mesh.cc
+  quantize/quantize_ilp_internal.h
   quantize/quantize_ilp.cc
+  quantize/quantize_ilp_solve.cc
+  quantize/quantize_ilp_geom.cc
+  quantize/quantize_ilp_round.cc
+  quantize/quantize_ilp_untangle.cc
+  extract/quad_extract_internal.h
   extract/quad_extract.cc
+  extract/quad_extract_lattice.cc
+  extract/quad_extract_caps.cc
   extract/reproject.cc
   c-api/remesh_c_api.cc
 )

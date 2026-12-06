@@ -6,7 +6,8 @@
  * failure reason. C++-only: it never crosses the WASM/N-API seam (the C entry
  * Mesh_quadRemesh still returns only Mesh*). Tier-8's in-process retry loop and
  * the CLI/manifest read it; the host gets at most a compact summary via a future
- * query, not this struct. See documentation/plans/quad-remeshing-filtering.md. */
+ * query, not this struct. See
+ * documentation/plans/quad-remeshing/filtering-tiers-0-4.md. */
 
 #include "mesh/utils/mesh_validate.h"
 #include "remesh/extract/quad_extract.h"

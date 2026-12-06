@@ -1,6 +1,6 @@
 #pragma once
 
-/* Tier-1 input triage (plans/quad-remeshing-filtering.md): make the working tri
+/* Tier-1 input triage (plans/quad-remeshing/filtering-tiers-0-4.md): make the working tri
  * copy sane before any field math. buildTriCopy assumes clean, hole-free,
  * manifold input — messy/scanned/Meshy characters violate all of that.
  *

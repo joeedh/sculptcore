@@ -12,7 +12,7 @@
  *                           shear across a steep size step.
  *
  * Kept Eigen-free; curvature.cc owns the eigensolver. See
- * documentation/plans/quad-remeshing-filtering.md (Tier 3). */
+ * documentation/plans/quad-remeshing/filtering-tiers-0-4.md (Tier 3). */
 
 namespace sculptcore::mesh {
 struct Mesh;

@@ -5,7 +5,7 @@ Mesh *createCube(int dimen, float size = 0.5f, float sphereFac = 0.0f);
 
 /* Procedural test/debug fixtures (outward-facing windings; quad-dominant with
  * triangle caps/poles where unavoidable). Used by the remesh tests + the
- * `make_shape` debug verb. See documentation/plans/quad-remeshing.md. */
+ * `make_shape` debug verb. See documentation/plans/quad-remeshing/index.md. */
 
 /* Flat XY grid, nx*ny verts spanning [-size/2, size/2], (nx-1)*(ny-1) quads,
  * +Z normal. */

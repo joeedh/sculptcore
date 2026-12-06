@@ -10,7 +10,7 @@
  *
  * This is a *global* operation, not a per-dab brush: borrow dyntopo's module
  * packaging, never its local/incremental use-case. See
- * documentation/plans/quad-remeshing.md.
+ * documentation/plans/quad-remeshing/index.md.
  *
  * Kept free of the binding/Eigen headers; the solver-heavy stages PIMPL Eigen
  * away in their own .cc files (Risks: compile-time cost). */

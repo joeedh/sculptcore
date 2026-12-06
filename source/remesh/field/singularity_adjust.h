@@ -8,7 +8,7 @@
  * carries avoidable curl. M3 re-solves for the smoothest *phase* field with the
  * period jumps (hence the singularities) held fixed — a single real SPD Poisson
  * solve on the face dual graph — which provably lowers the per-edge curl. See
- * documentation/plans/quad-remeshing.md (Liu et al. 2024).
+ * documentation/plans/quad-remeshing/implementation-milestones.md (Liu et al. 2024).
  *
  * XXX: singularity *relocation* and same-sign *merge* (general coordinated
  * period moves) are still deferred; opposite-pair *cancellation* exists below

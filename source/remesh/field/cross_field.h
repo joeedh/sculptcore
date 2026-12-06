@@ -11,7 +11,7 @@
  *   .remesh.e.period     (short)  period jump 0..3, oriented face(e.c) → radial
  *   .remesh.v.pole_index (short)  computed quarter-index (Σ == 4χ) per interior
  *                                 vertex; user pins (M6) would pre-seed this
- * All TEMP. See documentation/plans/quad-remeshing.md.
+ * All TEMP. See documentation/plans/quad-remeshing/index.md.
  *
  * Kept Eigen-free in the header; the sparse solve lives in cross_field.cc. */
 

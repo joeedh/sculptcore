@@ -1,7 +1,7 @@
 # Quad-remesh corpus
 
 A small, fixed set of assets the quad remesher is measured against, run-over-run,
-so every tier of [`plans/quad-remeshing-filtering.md`](../../documentation/plans/quad-remeshing-filtering.md)
+so every tier of [`plans/quad-remeshing/filtering-overview.md`](../../documentation/plans/quad-remeshing/filtering-overview.md)
 has an honest baseline to diff. This is Tier 0c.
 
 ## Running it

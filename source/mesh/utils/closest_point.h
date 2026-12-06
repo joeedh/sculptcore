@@ -4,7 +4,7 @@
  * but it pulls in spatial/spatial.h, so only consumers that already link the
  * `spatial` library (the remesh reproject stage + tests) ever compile it — the
  * mesh library itself never includes it, so this is not a layering violation.
- * See documentation/plans/quad-remeshing.md. */
+ * See documentation/plans/quad-remeshing/index.md. */
 
 #include "litestl/math/geom.h" // closestPointOnTri
 #include "litestl/math/vector.h"

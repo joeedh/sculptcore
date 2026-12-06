@@ -6,7 +6,7 @@
  * c = exp(i·4·φ) in the face's own tangent frame (so the four cross arms are
  * φ, φ+π/2, φ+π, φ+3π/2). Hard constraints (user stroke / sharp / boundary
  * edges) pin the face; soft constraints (principal curvature, weighted by
- * anisotropy) pull on it. See documentation/plans/quad-remeshing.md. */
+ * anisotropy) pull on it. See documentation/plans/quad-remeshing/index.md. */
 
 #include "litestl/util/vector.h"
 

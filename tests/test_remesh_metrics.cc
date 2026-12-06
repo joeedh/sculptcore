@@ -1,7 +1,7 @@
-// Tier-0 quality-metric test (plans/quad-remeshing-filtering.md). Spot-checks the
-// extended RemeshReport fields computed by remeshValidate / computeTier0Metrics
-// on meshes whose component / boundary-loop / regularity / angle numbers are
-// known by hand:
+// Tier-0 quality-metric test (plans/quad-remeshing/filtering-tiers-0-4.md).
+// Spot-checks the extended RemeshReport fields computed by remeshValidate /
+// computeTier0Metrics on meshes whose component / boundary-loop / regularity /
+// angle numbers are known by hand:
 //
 //  - Grid: one component, one boundary loop, fully regular interior, 90deg
 //    corners, uniform cell area (ratios == 1).

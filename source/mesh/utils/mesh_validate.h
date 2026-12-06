@@ -15,7 +15,7 @@ namespace sculptcore::mesh {
  * winding, inversions, valence) are computed by remeshValidate(); the
  * parametrization-dependent fields (isoline closure, T-junctions) carry a
  * `*_checked` flag and are filled by the M6 extraction stage once (u,v) exist.
- * See documentation/plans/quad-remeshing.md. */
+ * See documentation/plans/quad-remeshing/index.md. */
 struct RemeshReport {
   // Face-type census.
   int face_count = 0;
@@ -53,7 +53,7 @@ struct RemeshReport {
   int irregular_interior_verts = 0; // interior verts with valence != 4
   int valence_hist[17] = {0};       // index = min(valence, 16)
 
-  // --- Tier-0 extended quality metrics (plans/quad-remeshing-filtering.md) ---
+  // --- Tier-0 extended quality metrics (plans/quad-remeshing/filtering-tiers-0-4.md) ---
   // valence_hist[] / irregular_interior_verts count interior verts, but %regular
   // on an OPEN character mesh needs the interior denominator, not total verts:
   //   regular_interior_frac = 1 - irregular_interior_verts / interior_vert_count.
@@ -379,7 +379,7 @@ static inline void checkIsolineClosure(Mesh &m, RemeshReport &r)
   r.isolines_close = r.open_isolines == 0 && r.spiral_isolines == 0;
 }
 
-/* Tier-0 extended quality metrics (plans/quad-remeshing-filtering.md): face-
+/* Tier-0 extended quality metrics (plans/quad-remeshing/filtering-tiers-0-4.md): face-
  * component / boundary-loop counts, per-component singularity clustering, the
  * adjacent-quad size-transition ratios, and the skinny-quad min-angle proxy.
  * Split out of remeshValidate to keep that function readable. @p irrFaces is one

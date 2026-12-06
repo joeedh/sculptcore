@@ -18,7 +18,7 @@
  * residual 0), the traced arcs close into quads with no spiraling.
  *
  * Reads .remesh.c.uv (M5). Returns a freshly-allocated all-quad Mesh; the input
- * is left intact. See documentation/plans/quad-remeshing.md. */
+ * is left intact. See documentation/plans/quad-remeshing/index.md. */
 
 #include "litestl/math/vector.h"
 

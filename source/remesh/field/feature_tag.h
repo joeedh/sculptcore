@@ -6,7 +6,7 @@
  * cross-field pins its axes to (M2):
  *   .remesh.e.is_sharp     dihedral angle exceeds `sharp_angle` (radians)
  *   .remesh.e.is_boundary  open mesh boundary (1 face) or non-manifold/wire
- * See documentation/plans/quad-remeshing.md. */
+ * See documentation/plans/quad-remeshing/index.md. */
 
 namespace sculptcore::mesh {
 struct Mesh;

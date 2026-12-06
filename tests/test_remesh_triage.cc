@@ -1,4 +1,4 @@
-// Tier-1 input-triage test (plans/quad-remeshing-filtering.md). Drives
+// Tier-1 input-triage test (plans/quad-remeshing/filtering-tiers-0-4.md). Drives
 // remesh::triageMesh on hand-built meshes whose triage outcome is known:
 //
 //  - Clean grid: NO-OP — nothing welds/drops, and the vert coords are

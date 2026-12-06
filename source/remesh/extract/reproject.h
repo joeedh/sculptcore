@@ -3,7 +3,7 @@
 /* M6 reprojection: snap the extracted quad mesh back onto the original input
  * surface using the M1 BVH closest-point query, with optional Laplacian
  * smoothing between snaps to relax kinks without drifting off the surface.
- * See documentation/plans/quad-remeshing.md. */
+ * See documentation/plans/quad-remeshing/index.md. */
 
 #include "mesh/mesh.h"
 
