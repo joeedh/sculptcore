@@ -3,6 +3,7 @@
  * local fold-patch re-parametrization. */
 
 #include "remesh/quantize/quantize_ilp_internal.h"
+#include "remesh/quantize/t_mesh.h"
 
 #include "mesh/mesh.h"
 
@@ -70,6 +71,23 @@ void QuantizeSolver::relaxSeamIntegers()
     }
     return r;
   };
+  // Under cone locks a move must also keep the locked cones on Z^2, and a cone
+  // endpoint is no freer than a regular one, so only sides whose two endpoints
+  // are both on open fans are candidates.
+  const bool coneLocks = stats.cones_locked > 0;
+  auto feasible = [&](const double *xv) {
+    return maxResidual(xv) <= params.integer_tol && (!coneLocks || coneResidual(xv) <= CONE_TOL);
+  };
+  Vector<char> sideOpen;
+  if (coneLocks) {
+    sideOpen.resize(S);
+    for (int s = 0; s < S; s++) {
+      int c = m.e.c[g.edge[s]], K;
+      float2 T;
+      sideOpen[s] = !vertexHolonomy(m, c, sys.periodEC, nullptr, K, T) &&
+                    !vertexHolonomy(m, m.c.next[c], sys.periodEC, nullptr, K, T);
+    }
+  }
   Clock::time_point t_phase = Clock::now();
   if (all_solved && S > 0 && params.seam_relax_iters > 0) {
     auto countF = [&]() { return countFoldsPar([&](int f) { return isFolded(f); }); };
@@ -120,7 +138,7 @@ void QuantizeSolver::relaxSeamIntegers()
         int c0 = m.l.c[m.f.l[foldedFaces[i]]], cc = c0;
         do {
           int s = g.sideOfEdge[m.c.e[cc]];
-          if (s >= 0 && candSet.insert(s).second) {
+          if (s >= 0 && (!coneLocks || sideOpen[s]) && candSet.insert(s).second) {
             cand.append(s);
           }
           cc = m.c.next[cc];
@@ -152,7 +170,7 @@ void QuantizeSolver::relaxSeamIntegers()
         for (int mi = 0; mi < 4; mi++) {
           xs[mi] = probeB.col(mi).data();
           g.t_int[s] = base_k + moves[mi];
-          feas[mi] = maxResidual(xs[mi]) <= params.integer_tol;
+          feas[mi] = feasible(xs[mi]);
         }
         g.t_int[s] = base_k;
         int nf[4];

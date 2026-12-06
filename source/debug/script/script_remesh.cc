@@ -405,13 +405,13 @@ bool execRemeshVerb(Scene &scene,
      *   [integer_tol=..] [max_lambda=..] [local_gs=..] [direct=..]
      *   [updown_max_cols=..] [supernodal=..] [seam_relax_iters=..]
      *   [seam_relax_min_folds=..] [untangle_threshold=..]
-     *   [untangle_max_dev=..] (radians) —
+     *   [untangle_max_dev=..] (radians) [cone_lattice=..] [cone_lock_plus2=..] —
      * integer-grid quantization (M5); builds the field/cut/seamless system
      * internally. Prints the integer residual, one-ring loop-closure residual,
      * feasibility and phase/op profile lines (local_gs=0 disables the Q1 GS
      * tier for A/B; direct=1 selects one-shot DIRECT rounding, miq.md Q4;
      * seam_relax_min_folds=1 + untangle_threshold=1 force the Tier-1b probe
-     * path for A/B). */
+     * path for A/B; cone_lattice=1 locks the cone lock set to Z^2). */
     if (!scene.mesh) {
       err = "remesh_quantize: no mesh";
       return false;
@@ -437,6 +437,8 @@ bool execRemeshVerb(Scene &scene,
         getFloat(args, "untangle_threshold", float(qp.untangle_fold_threshold));
     qp.untangle_field_max_dev =
         getFloat(args, "untangle_max_dev", float(qp.untangle_field_max_dev));
+    qp.cone_lattice = getBool(args, "cone_lattice", qp.cone_lattice);
+    qp.cone_lock_plus2 = getBool(args, "cone_lock_plus2", qp.cone_lock_plus2);
     remesh::QuantizeStats st = remesh::computeQuantization(m, qp);
     std::printf("[remesh_quantize] faces=%d corners=%d classes=%d cut_edges=%d "
                 "int_residual=%.6e loop_closure=%.6e min_jacobian=%.6f folds=%d "
@@ -498,6 +500,20 @@ bool execRemeshVerb(Scene &scene,
                 st.field_dev_mean_deg,
                 st.field_dev_max_deg,
                 st.field_dev_frac);
+    std::printf("[remesh_quantize:cones] lockset=%d open=%d outside=%d locked=%d "
+                "batches=%d unforced=%d coincident=%d shift_sum=%.3f "
+                "shift_max=%.3f cone_residual=%.3e lock_ms=%.1f\n",
+                st.cones_lockset,
+                st.cones_open,
+                st.cones_outside,
+                st.cones_locked,
+                st.cone_lock_batches,
+                st.cone_lock_unforced,
+                st.cone_lock_coincident,
+                st.cone_shift_sum,
+                st.cone_shift_max,
+                st.max_cone_residual,
+                st.lock_cones_ms);
     std::fflush(stdout);
     return true;
   }

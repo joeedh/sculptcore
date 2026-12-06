@@ -912,6 +912,7 @@ void testPipelineCountMode()
 
   remesh::RemeshParams p;
   p.target_quad_count = 2000; // target_edge_length stays 0 = count mode
+  p.quant_cone_lattice = true;
   remesh::RemeshRunReport rep;
   Mesh *out = remesh::QuadRemesh(*s, p, nullptr, nullptr, &rep);
 
@@ -938,10 +939,7 @@ void testPipelineCountMode()
   if (out) {
     RemeshReport r = mesh::remeshValidate(*out);
     fprintf(stderr, "[pipeline/count] tris=%d quads=%d\n", r.tri_count, r.quad_count);
-    // TODO: re-tighten to r.all_quad in cone-lattice Phase 1; half-integer cones
-    // leave odd rims whose unpaired caps add a triangle each until cones lock to Z^2.
-    TASSERT(r.tri_count + r.quad_count == r.face_count);
-    TASSERT(r.tri_count * 100 <= r.face_count);
+    TASSERT(r.all_quad);
     TASSERT(r.manifold);
     litestl::alloc::Delete<Mesh>(out);
   }

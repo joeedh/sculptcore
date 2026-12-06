@@ -406,8 +406,12 @@ static mesh::Mesh *quadRemeshAttempt(mesh::Mesh &input,
     qp.seam_relax_iters = params.quant_seam_relax_iters;
   if (params.quant_local_untangle_iters >= 0)
     qp.local_untangle_iters = params.quant_local_untangle_iters;
+  qp.cone_lattice = params.quant_cone_lattice;
+  qp.cone_lock_plus2 = params.quant_cone_lock_plus2;
   QuantizeStats qs = computeQuantization(*work, qp);
+  bool quantFallback = false;
   if (params.fast_quantize && !params.quantize_direct_rounding && !qs.feasible) {
+    quantFallback = true;
     // DIRECT couldn't reach an integral map — pay for one greedy run rather
     // than extracting a spiraled lattice.
     qp.rounding = RoundingStrategy::GREEDY;
@@ -418,6 +422,7 @@ static mesh::Mesh *quadRemeshAttempt(mesh::Mesh &input,
     report->parametrization_folds = qs.parametrization_folds;
     report->min_jacobian = qs.min_jacobian;
     report->quantize_feasible = qs.feasible;
+    report->quantize_fallback = quantFallback;
     report->quantize_stats = qs;
     report->derived_edge_length = L_quad;
   }

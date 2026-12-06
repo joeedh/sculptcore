@@ -125,6 +125,8 @@ void usage()
       "                          quantizer default)\n"
       "  --seam-relax-iters <int>  M5 Tier-1b seam relaxation rounds (default -1)\n"
       "  --local-untangle-iters <int>  M5 Tier-3 local untangle steps (default -1)\n"
+      "  --cone-lattice <0|1>    M5 locks every cone to Z^2 before rounding (default 0)\n"
+      "  --cone-lock-plus2 <0|1> also lock index +2 cones (default 0)\n"
       "  --reproject <0|1>       snap output onto input surface (default 1)\n"
       "  --cap-odd <0|1>         close odd holes too, paired all-quad (default 1;\n"
       "                          0 = strict all-quad, odd rims left open)\n"
@@ -267,6 +269,10 @@ int main(int argc, char **argv)
       params.quant_seam_relax_iters = std::atoi(next("--seam-relax-iters"));
     else if (a == "--local-untangle-iters")
       params.quant_local_untangle_iters = std::atoi(next("--local-untangle-iters"));
+    else if (a == "--cone-lattice")
+      params.quant_cone_lattice = toBool(next("--cone-lattice"));
+    else if (a == "--cone-lock-plus2")
+      params.quant_cone_lock_plus2 = toBool(next("--cone-lock-plus2"));
     else if (a == "--smooth")
       params.smooth_iterations = std::atoi(next("--smooth"));
     else if (a == "--smooth-strength")

@@ -110,6 +110,12 @@ struct QuantizeParams {
   // amortize BLAS-3); it wins ~2.3x end-to-end only from ~18k classes up
   // (synthetic sphere sweep). Flip per-run for large systems.
   bool use_supernodal = false;
+  // Lock one class of every lock-set cone to Z^2 before side rounding, in halving
+  // batches with a re-solve between them (plans/quad-cone-lattice). GREEDY only.
+  bool cone_lattice = false;
+  // Also put index +2 (valence-2) cones in the lock set. The extractor has no
+  // doublet handling, so this is a measurement arm, not a default.
+  bool cone_lock_plus2 = false;
 };
 
 struct QuantizeStats {
@@ -158,6 +164,15 @@ struct QuantizeStats {
   int cones_lockset = 0;  // cones in the lock set
   int cones_open = 0;     // pole_index != 0 on an open (boundary/non-manifold) fan
   int cones_outside = 0;  // closed-fan cones outside the lock set (+2, K = 0)
+  // Cone locks (QuantizeParams::cone_lattice).
+  int cones_locked = 0;         // lock-set cones locked to Z^2
+  int cone_lock_batches = 0;    // halving batches (each one full re-solve)
+  int cone_lock_unforced = 0;   // closed components left with one cone unlocked
+  double cone_shift_sum = 0.0;  // cells from each pre-lock position to its target
+  double cone_shift_max = 0.0;
+  double max_cone_residual = 0.0; // max over locked cones' corners of |x - Z^2|
+  int cone_lock_coincident = 0; // locked pairs on the same or an adjacent point
+  double lock_cones_ms = 0.0;
   // Local-GS tier (Q1): the Q5 decision data. touched = distinct components a
   // single attempt visited (how far the lock's influence spread); visits/touched
   // is the mean revisit factor (GS convergence rate vs the 1e6 seam coupling).

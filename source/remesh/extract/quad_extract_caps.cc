@@ -70,8 +70,15 @@ void capHoles(QuadExtractCtx &ctx)
   {
     BuiltinAttr<short, ".remesh.v.pole_index"> pole;
     pole.ensure(m.v.attrs);
+    // A cone locked to Z^2 (cone_lock 1) is an output lattice vertex; a rim
+    // through it would fan degenerately at that centre.
+    const bool hasLock =
+        m.v.attrs.has(mesh::AttrType::SHORT, litestl::util::string(".remesh.v.cone_lock"));
+    BuiltinAttr<short, ".remesh.v.cone_lock", mesh::AttrFlag::TEMP> lock;
+    if (hasLock)
+      lock.ensure(m.v.attrs);
     for (int sv : m.v)
-      if (pole[sv] != 0)
+      if (pole[sv] != 0 && !(hasLock && lock[sv] == 1))
         singPos.append(m.v.co[sv]);
   }
   Vector<char> seen;

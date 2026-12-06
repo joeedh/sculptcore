@@ -73,7 +73,8 @@ Mesh *runExtract(Mesh *m,
                  remesh::ExtractStats &st,
                  bool sharp = false,
                  bool curvature = false,
-                 bool capOdd = false)
+                 bool capOdd = false,
+                 bool coneLattice = false)
 {
   m->thawTopo();
   mesh::triangulateMesh(*m);
@@ -85,6 +86,7 @@ Mesh *runExtract(Mesh *m,
   remesh::adjustSingularities(*m, sap);
   remesh::QuantizeParams qp;
   qp.target_edge_length = target;
+  qp.cone_lattice = coneLattice;
   remesh::computeQuantization(*m, qp);
   remesh::ExtractParams ep;
   ep.cap_odd_holes = capOdd;
@@ -255,9 +257,13 @@ void testSphereExtract()
 {
   Mesh *s = mesh::makeUVSphere(24, 32, 1.0f);
   remesh::ExtractStats st;
-  // TODO: re-tighten to capOdd off (all-quad, euler 2) in cone-lattice Phase 1;
-  // half-integer cones leave odd rims that only the odd-cap pass closes.
-  Mesh *out = runExtract(s, 0.15f, st, /*sharp=*/false, /*curvature=*/true, /*capOdd=*/true);
+  Mesh *out = runExtract(s,
+                         0.15f,
+                         st,
+                         /*sharp=*/false,
+                         /*curvature=*/true,
+                         /*capOdd=*/false,
+                         /*coneLattice=*/true);
   TASSERT(out != nullptr);
   if (out) {
     RemeshReport r = remeshValidate(*out);
@@ -325,7 +331,13 @@ void testCubeExtract()
   using litestl::math::float2;
   Mesh *c = makeSubdividedCube(8);
   remesh::ExtractStats st;
-  Mesh *out = runExtract(c, 0.05f, st, /*sharp=*/true, /*curvature=*/false, /*capOdd=*/true);
+  Mesh *out = runExtract(c,
+                         0.05f,
+                         st,
+                         /*sharp=*/true,
+                         /*curvature=*/false,
+                         /*capOdd=*/true,
+                         /*coneLattice=*/true);
   TASSERT(out != nullptr);
 
   BuiltinAttr<float2, ".remesh.c.uv", AttrFlag::TEMP> uv;
@@ -366,8 +378,8 @@ void testCubeExtract()
     RemeshReport r = remeshValidate(*out);
     report("cube", r);
     TASSERT(st.ok);
-    // TODO: add r.all_quad and r.irregular_interior_verts == 8 in cone-lattice
-    // Phase 1, once every corner locks to Z^2 instead of half of them at random.
+    TASSERT(r.all_quad);
+    TASSERT(r.irregular_interior_verts == 8);
     TASSERT(r.manifold);
     TASSERT(r.euler == 2);
     TASSERT(r.inverted_faces == 0);
@@ -454,9 +466,13 @@ void testReproject()
 {
   Mesh *s = mesh::makeUVSphere(24, 32, 1.0f);
   remesh::ExtractStats st;
-  // TODO: re-tighten to capOdd off (all-quad, euler 2) in cone-lattice Phase 1;
-  // half-integer cones leave odd rims that only the odd-cap pass closes.
-  Mesh *out = runExtract(s, 0.15f, st, /*sharp=*/false, /*curvature=*/true, /*capOdd=*/true);
+  Mesh *out = runExtract(s,
+                         0.15f,
+                         st,
+                         /*sharp=*/false,
+                         /*curvature=*/true,
+                         /*capOdd=*/false,
+                         /*coneLattice=*/true);
   TASSERT(out != nullptr);
   if (out) {
     // Push every vertex uniformly off-surface (radial scale), then snap back. A
@@ -507,8 +523,7 @@ void testReproject()
 void testQuadRemeshPipeline()
 {
   // Mirror the host litemesh-uvsphere scene exactly: radius-2 UV sphere at the
-  // ToolOp default target 0.1 (target/radius 0.05 lands in the valid band; the
-  // radius-1 sphere at 0.1 is twice as fine and hits an odd-cone-rim parity hole).
+  // ToolOp default target 0.1.
   Mesh *s = mesh::makeUVSphere(24, 32, 2.0f);
   int in_v = s->v.count, in_f = s->f.count;
 
@@ -529,6 +544,35 @@ void testQuadRemeshPipeline()
   TASSERT(s->v.count == in_v);
   TASSERT(s->f.count == in_f);
   litestl::alloc::Delete<Mesh>(s);
+
+  // The radius-1 sphere at 0.1 leaves two odd cone rims for the cap pass; with
+  // cone locks its cones land on Z^2 and no rim is left to cap.
+  for (bool cl : {false, true}) {
+    Mesh *s1 = mesh::makeUVSphere(24, 32, 1.0f);
+    remesh::RemeshParams p1;
+    p1.target_edge_length = 0.1f;
+    p1.quant_cone_lattice = cl;
+    remesh::RemeshRunReport rep;
+    Mesh *out1 = remesh::QuadRemesh(*s1, p1, nullptr, nullptr, &rep);
+    TASSERT(out1 != nullptr);
+    if (out1) {
+      RemeshReport r = remeshValidate(*out1);
+      report(cl ? "pipeline:sphere-r1-cl" : "pipeline:sphere-r1", r);
+      fprintf(stderr,
+              "[pipeline:sphere-r1 cl=%d] holes_capped=%d odd=%d locked=%d\n",
+              int(cl),
+              rep.extract_stats.holes_capped,
+              rep.extract_stats.holes_capped_odd,
+              rep.quantize_stats.cones_locked);
+      TASSERT(rep.extract_stats.holes_capped == (cl ? 0 : 2));
+      TASSERT(r.all_quad);
+      TASSERT(r.manifold);
+      TASSERT(r.euler == 2);
+      TASSERT(r.inverted_faces == 0);
+      litestl::alloc::Delete<Mesh>(out1);
+    }
+    litestl::alloc::Delete<Mesh>(s1);
+  }
 
   // Zero-singularity case + the no-reproject path (extracted positions kept).
   Mesh *t = mesh::makeTorus(48, 32, 1.0f, 0.35f);

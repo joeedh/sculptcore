@@ -45,6 +45,9 @@ using sculptcore::mesh::Mesh;
 constexpr double PI = 3.14159265358979323846;
 constexpr double HALF_PI = PI * 0.5;
 constexpr double QUARTER_PI = PI * 0.25;
+/** Max distance of a locked cone from Z^2 for a feasible result: the extractor
+ * tests lattice points at 1e-4 on a float chart. */
+constexpr double CONE_TOL = 1e-5;
 
 // Reduce an angle to the cross field's fundamental domain (−π/4, π/4].
 inline double reduceQuarter(double x)
@@ -145,6 +148,9 @@ struct QuantizeSolver {
   void solveSeamless();
   /** Runs the ARAP untangle continuation when the seamless map folds too much. */
   void untangleArap();
+  /** Locks the lock-set cones to Z^2 in halving batches (QuantizeParams::
+   * cone_lattice), re-solving after each batch. */
+  void lockCones();
   /** Locks every side's translation onto an integer (greedy or DIRECT). */
   void roundIntegers();
   /** Runs the Tier-1b seam-integer relaxation. */
@@ -323,6 +329,16 @@ struct QuantizeSolver {
   // Cone lock set, filled by classifyCones: the vertex and the class whose value
   // is pinned (the cone's corner in its lowest-index face).
   Vector<int> coneVert, coneCls;
+  // Per lock-set cone: its closed-fan corners (CSR), lock flag and Z^2 target.
+  Vector<int> coneCornerOfs, coneCorners;
+  Vector<char> coneLocked;
+  Vector<float2> coneK;
+  /** Max distance from Z^2 over the locked cones' corner classes, read from xv
+   * (x when null). */
+  double coneResidual(const double *xv = nullptr) const;
+  /** Counts locked cone pairs within two hops on the same or an adjacent
+   * lattice point (L-inf distance <= 1), compared through the transitions. */
+  int countCoincidentLocks() const;
 
   // Frozen face list for the chunked parallel sweeps below. Topology is frozen
   // for the whole call and chunk boundaries are a pure function of (count,

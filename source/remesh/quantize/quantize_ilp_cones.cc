@@ -1,5 +1,6 @@
 /** The cone stages of computeQuantization: classifying vertices into the cone
- * lock set (documentation/plans/quad-cone-lattice-2026-12-06-1158.md). */
+ * lock set and locking those cones to Z^2 before side rounding
+ * (documentation/plans/quad-cone-lattice-2026-12-06-1158.md). */
 
 #include "remesh/quantize/quantize_ilp_internal.h"
 #include "remesh/quantize/t_mesh.h"
@@ -9,12 +10,108 @@
 
 #include "litestl/util/string.h"
 
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <unordered_set>
+
 namespace sculptcore::remesh::quantize_internal {
+
+namespace {
+
+double latticeDist(double px, double py, double &kx, double &ky)
+{
+  kx = std::round(px);
+  ky = std::round(py);
+  return std::sqrt((px - kx) * (px - kx) + (py - ky) * (py - ky));
+}
+
+// CCW rotation of (px, py) by k quarter turns.
+void rotQ(int k, double &px, double &py)
+{
+  k = ((k % 4) + 4) % 4;
+  for (int i = 0; i < k; i++) {
+    double t = px;
+    px = -py;
+    py = t;
+  }
+}
+
+} // namespace
+
+int QuantizeSolver::countCoincidentLocks() const
+{
+  Vector<int> coneOf;
+  coneOf.resize(int(m.v.capacity()));
+  for (int i = 0; i < int(coneOf.size()); i++) {
+    coneOf[i] = -1;
+  }
+  for (int i = 0; i < int(coneVert.size()); i++) {
+    if (coneLocked[i]) {
+      coneOf[coneVert[i]] = i;
+    }
+  }
+  auto cx = [&](int c, int k) { return x[2 * sys.cornerClass[c] + k]; };
+  std::unordered_set<uint64_t> pairs;
+  auto test = [&](int vi, int vj, double dx, double dy) {
+    if (vj == vi || coneOf[vj] < 0 || std::fmax(std::fabs(dx), std::fabs(dy)) > 1.0 + 1e-4) {
+      return;
+    }
+    uint64_t a = uint64_t(std::min(vi, vj)), b = uint64_t(std::max(vi, vj));
+    pairs.insert((a << 32) | b);
+  };
+  // Crossing edge e out of face fc turns chart differences by -p (fc == fa) or +p.
+  auto crossTurn = [&](int e, int fc, int &rot) {
+    int fa, fb;
+    if (!interiorEdge(m, e, fa, fb)) {
+      return false;
+    }
+    rot += fc == fa ? -sys.periodEC[e] : sys.periodEC[e];
+    return true;
+  };
+  for (int i = 0; i < int(coneVert.size()); i++) {
+    if (!coneLocked[i]) {
+      continue;
+    }
+    const int vi = coneVert[i];
+    for (int q = coneCornerOfs[i]; q < coneCornerOfs[i + 1]; q++) {
+      // In the chart of the face of corner ci: the neighbour k and its offset.
+      const int ci = coneCorners[q], ck = m.c.next[ci], vk = m.c.v[ck];
+      const double kx = cx(ck, 0) - cx(ci, 0), ky = cx(ck, 1) - cx(ci, 1);
+      test(vi, vk, kx, ky);
+      // Walk k's fan both ways from ck; rot turns a difference in the current
+      // chart into one in the chart of ci.
+      bool closedFan = false;
+      for (int dir = 0; dir < 2 && !closedFan; dir++) {
+        int c = ck, rot = 0;
+        for (int guard = 0; guard < 4096; guard++) {
+          double dx = cx(m.c.next[c], 0) - cx(c, 0), dy = cx(m.c.next[c], 1) - cx(c, 1);
+          rotQ(-rot, dx, dy);
+          test(vi, m.c.v[m.c.next[c]], kx + dx, ky + dy);
+          int fc = m.l.f[m.c.l[c]];
+          int e = dir == 0 ? m.c.e[c] : m.c.e[m.c.prev[c]];
+          if (!crossTurn(e, fc, rot)) {
+            break;
+          }
+          c = dir == 0 ? m.c.next[m.c.radial_next[c]] : m.c.radial_next[m.c.prev[c]];
+          if (c == ck) {
+            closedFan = true;
+            break;
+          }
+        }
+      }
+    }
+  }
+  return int(pairs.size());
+}
 
 void QuantizeSolver::classifyCones()
 {
   coneVert.clear();
   coneCls.clear();
+  coneCornerOfs.clear();
+  coneCorners.clear();
+  coneCornerOfs.append(0);
   BuiltinAttr<short, ".remesh.v.cone_lock", AttrFlag::TEMP> state;
   state.ensure(m.v.attrs);
   for (int v : m.v) {
@@ -59,19 +156,236 @@ void QuantizeSolver::classifyCones()
       }
       continue;
     }
-    // K = +-1 always locks; K = 2 locks only the valence-6 cone (index -2), since
-    // the extractor has no doublet handling for index +2.
-    bool lock = K == 1 || K == 3 || (K == 2 && pi == -2);
+    // K = +-1 always locks; K = 2 locks the valence-6 cone (index -2), and the
+    // valence-2 one (+2) only on request, since the extractor has no doublets.
+    bool lock = K == 1 || K == 3 || (K == 2 && (pi == -2 || (pi == 2 && params.cone_lock_plus2)));
     if (lock) {
       state[v] = CONE_UNLOCKED;
       coneVert.append(v);
       coneCls.append(sys.cornerClass[c]);
+      int cc = c;
+      do {
+        coneCorners.append(cc);
+        cc = m.c.next[m.c.radial_next[cc]];
+      } while (cc != c);
+      coneCornerOfs.append(int(coneCorners.size()));
       stats.cones_lockset++;
     } else if (K != 0 || pi != 0) {
       state[v] = CONE_OUTSIDE;
       stats.cones_outside++;
     }
   }
+  const int nc = int(coneVert.size());
+  coneLocked.resize(nc);
+  coneK.resize(nc);
+  for (int i = 0; i < nc; i++) {
+    coneLocked[i] = 0;
+    coneK[i] = float2(0.0f, 0.0f);
+  }
+}
+
+double QuantizeSolver::coneResidual(const double *xv) const
+{
+  const double *xp = xv ? xv : x.data();
+  double r = 0.0;
+  for (int i = 0; i < int(coneVert.size()); i++) {
+    if (!coneLocked[i]) {
+      continue;
+    }
+    for (int k = coneCornerOfs[i]; k < coneCornerOfs[i + 1]; k++) {
+      int cl = sys.cornerClass[coneCorners[k]];
+      double kx, ky;
+      r = std::fmax(r, latticeDist(xp[2 * cl + 0], xp[2 * cl + 1], kx, ky));
+    }
+  }
+  return r;
+}
+
+void QuantizeSolver::lockCones()
+{
+  Clock::time_point t_phase = Clock::now();
+  const int nc = int(coneVert.size());
+  if (!params.cone_lattice || params.rounding != RoundingStrategy::GREEDY || !all_solved ||
+      nc == 0)
+  {
+    stats.lock_cones_ms = msSince(t_phase);
+    return;
+  }
+
+  // Components of the solve: faces joined across interior edges (cut edges
+  // included, since the seam penalty couples their classes). A component is
+  // closed when it has no boundary or non-manifold edge.
+  Vector<int> uf;
+  uf.resize(int(m.f.capacity()));
+  for (int i = 0; i < int(uf.size()); i++) {
+    uf[i] = i;
+  }
+  auto find = [&](int a) {
+    while (uf[a] != a) {
+      uf[a] = uf[uf[a]];
+      a = uf[a];
+    }
+    return a;
+  };
+  Vector<char> openEdgeFace;
+  openEdgeFace.resize(int(m.f.capacity()));
+  for (int i = 0; i < int(openEdgeFace.size()); i++) {
+    openEdgeFace[i] = 0;
+  }
+  for (int e : m.e) {
+    int fa, fb;
+    if (interiorEdge(m, e, fa, fb)) {
+      int ra = find(fa), rb = find(fb);
+      if (ra != rb) {
+        uf[ra] = rb;
+      }
+    } else if (m.e.c[e] != ELEM_NONE) {
+      int c0 = m.e.c[e], cc = c0;
+      do {
+        openEdgeFace[m.l.f[m.c.l[cc]]] = 1;
+        cc = m.c.radial_next[cc];
+      } while (cc != c0);
+    }
+  }
+  Vector<char> compOpen;
+  compOpen.resize(int(m.f.capacity()));
+  for (int i = 0; i < int(compOpen.size()); i++) {
+    compOpen[i] = 0;
+  }
+  for (int f : m.f) {
+    if (openEdgeFace[f]) {
+      compOpen[find(f)] = 1;
+    }
+  }
+  Vector<int> coneComp;
+  Vector<char> conePM1;
+  coneComp.resize(nc);
+  conePM1.resize(nc);
+  BuiltinAttr<short, ".remesh.v.pole_index"> pole;
+  const bool hasPole =
+      m.v.attrs.has(AttrType::SHORT, litestl::util::string(".remesh.v.pole_index"));
+  if (hasPole) {
+    pole.ensure(m.v.attrs);
+  }
+  for (int i = 0; i < nc; i++) {
+    coneComp[i] = find(m.l.f[m.c.l[coneCorners[coneCornerOfs[i]]]]);
+    int K;
+    float2 T;
+    vertexHolonomy(m, coneCorners[coneCornerOfs[i]], sys.periodEC, nullptr, K, T);
+    conePM1[i] = (K == 1 || K == 3) ? 1 : 0;
+  }
+  // Cones grouped by component, in vertex order.
+  Vector<int> order;
+  order.resize(nc);
+  for (int i = 0; i < nc; i++) {
+    order[i] = i;
+  }
+  std::stable_sort(order.begin(), order.end(), [&](int a, int b) {
+    return coneComp[a] < coneComp[b];
+  });
+
+  BuiltinAttr<short, ".remesh.v.cone_lock", AttrFlag::TEMP> state;
+  state.ensure(m.v.attrs);
+  struct Cand {
+    double d;
+    int v, i;
+  };
+  std::vector<Cand> cands;
+  Vector<int> batch;
+  auto lockOne = [&](int i) {
+    int cl = coneCls[i];
+    double kx, ky;
+    double d = latticeDist(x[2 * cl + 0], x[2 * cl + 1], kx, ky);
+    coneLocked[i] = 1;
+    state[coneVert[i]] = CONE_LOCKED;
+    coneK[i] = float2(float(kx), float(ky));
+    stats.cones_locked++;
+    stats.cone_shift_sum += d;
+    stats.cone_shift_max = std::fmax(stats.cone_shift_max, d);
+  };
+
+  // Halving batches: each component locks up to half its remaining cones, most
+  // confident first.
+  while (all_solved) {
+    batch.clear();
+    for (int a = 0; a < nc;) {
+      int b = a;
+      while (b < nc && coneComp[order[b]] == coneComp[order[a]]) {
+        b++;
+      }
+      const bool closed = !compOpen[coneComp[order[a]]];
+      cands.clear();
+      int remPM1 = 0;
+      for (int k = a; k < b; k++) {
+        int i = order[k];
+        if (coneLocked[i]) {
+          continue;
+        }
+        int cl = coneCls[i];
+        double kx, ky;
+        cands.push_back({latticeDist(x[2 * cl + 0], x[2 * cl + 1], kx, ky), coneVert[i], i});
+        remPM1 += conePM1[i];
+      }
+      const int rem = int(cands.size());
+      std::sort(cands.begin(), cands.end(), [](const Cand &p, const Cand &q) {
+        return p.d != q.d ? p.d < q.d : p.v < q.v;
+      });
+      // A closed component keeps its last +-1 cone for the forced lock, or, with
+      // no +-1 cone left, its last cone of any kind (reported unforced).
+      int take = std::max(1, rem / 2);
+      if (closed && remPM1 == 0) {
+        take = std::min(take, rem - 1);
+      }
+      int taken = 0, pm1Taken = 0;
+      for (int k = 0; k < rem && taken < take; k++) {
+        int i = cands[k].i;
+        if (closed && conePM1[i] && pm1Taken + 1 >= remPM1) {
+          continue;
+        }
+        batch.append(i);
+        pm1Taken += conePM1[i];
+        taken++;
+      }
+      a = b;
+    }
+    if (batch.size() == 0) {
+      break;
+    }
+    for (int i : batch) {
+      lockOne(i);
+    }
+    stats.cone_lock_batches++;
+    all_solved &= solveAll(true);
+  }
+
+  // Forced locks: on a closed component the last +-1 cone now sits on Z^2 (up to
+  // solver precision); lock it there. A component without one stays unforced.
+  bool forced = false;
+  for (int a = 0; a < nc;) {
+    int b = a;
+    while (b < nc && coneComp[order[b]] == coneComp[order[a]]) {
+      b++;
+    }
+    for (int k = a; k < b; k++) {
+      int i = order[k];
+      if (coneLocked[i]) {
+        continue;
+      }
+      if (conePM1[i]) {
+        lockOne(i);
+        forced = true;
+      } else {
+        stats.cone_lock_unforced++;
+      }
+    }
+    a = b;
+  }
+  if (forced && all_solved) {
+    stats.cone_lock_batches++;
+    all_solved &= solveAll(true);
+  }
+  stats.cone_lock_coincident = countCoincidentLocks();
+  stats.lock_cones_ms = msSince(t_phase);
 }
 
 } // namespace sculptcore::remesh::quantize_internal

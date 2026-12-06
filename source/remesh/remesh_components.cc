@@ -281,12 +281,20 @@ void mergeComponentReport(RemeshRunReport &dst, const RemeshRunReport &src, bool
       first ? src.min_jacobian : std::fmin(dst.min_jacobian, src.min_jacobian);
   dst.quantize_feasible =
       first ? src.quantize_feasible : (dst.quantize_feasible && src.quantize_feasible);
+  dst.quantize_fallback = dst.quantize_fallback || src.quantize_fallback;
 
   QuantizeStats &dq = dst.quantize_stats;
   const QuantizeStats &sq = src.quantize_stats;
   if (first) {
     dq = sq;
   } else {
+    // Face-count weights stand in for area, which QuantizeStats does not keep.
+    const double wd = double(dq.num_faces), ws = double(sq.num_faces);
+    if (wd + ws > 0.0) {
+      dq.field_dev_mean_deg = (dq.field_dev_mean_deg * wd + sq.field_dev_mean_deg * ws) / (wd + ws);
+      dq.field_dev_frac = (dq.field_dev_frac * wd + sq.field_dev_frac * ws) / (wd + ws);
+    }
+    dq.field_dev_max_deg = std::fmax(dq.field_dev_max_deg, sq.field_dev_max_deg);
     dq.num_faces += sq.num_faces;
     dq.num_corners += sq.num_corners;
     dq.num_classes += sq.num_classes;
@@ -315,6 +323,14 @@ void mergeComponentReport(RemeshRunReport &dst, const RemeshRunReport &src, bool
     dq.cones_lockset += sq.cones_lockset;
     dq.cones_open += sq.cones_open;
     dq.cones_outside += sq.cones_outside;
+    dq.cones_locked += sq.cones_locked;
+    dq.cone_lock_batches += sq.cone_lock_batches;
+    dq.cone_lock_unforced += sq.cone_lock_unforced;
+    dq.cone_shift_sum += sq.cone_shift_sum;
+    dq.cone_shift_max = std::fmax(dq.cone_shift_max, sq.cone_shift_max);
+    dq.max_cone_residual = std::fmax(dq.max_cone_residual, sq.max_cone_residual);
+    dq.cone_lock_coincident += sq.cone_lock_coincident;
+    dq.lock_cones_ms += sq.lock_cones_ms;
     dq.gs_rounds += sq.gs_rounds;
     dq.gs_converged += sq.gs_converged;
     dq.gs_visits += sq.gs_visits;

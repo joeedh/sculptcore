@@ -203,7 +203,9 @@ void QuantizeSolver::writeResults()
 
   stats.solved = all_solved;
   stats.max_integer_residual = residual;
-  stats.feasible = all_solved && (residual < params.integer_tol);
+  stats.max_cone_residual = coneResidual();
+  stats.feasible = all_solved && (residual < params.integer_tol) &&
+                   stats.max_cone_residual <= CONE_TOL;
 
   // Write the snapped per-corner (u, v) and the integer per-edge translations.
   BuiltinAttr<float2, ".remesh.c.uv", AttrFlag::TEMP> uv;
@@ -411,6 +413,7 @@ QuantizeStats computeQuantization(Mesh &m, const QuantizeParams &params)
   q.classifyCones();
   q.solveSeamless();
   q.untangleArap();
+  q.lockCones();
   q.roundIntegers();
   q.relaxSeamIntegers();
   q.stiffenInjectivity();

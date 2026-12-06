@@ -73,6 +73,12 @@ struct RemeshParams {
   int quant_seam_relax_iters = -1;
   int quant_local_untangle_iters = -1;
 
+  /* M5: lock every cone to Z^2 before side rounding (QuantizeParams::
+   * cone_lattice), and optionally put index +2 cones in the lock set too
+   * (cone_lock_plus2). GREEDY rounding only. */
+  bool quant_cone_lattice = false;
+  bool quant_cone_lock_plus2 = false;
+
   /* M6: snap each output vertex back onto the input surface via the BVH
    * closest-point query. Off = leave extracted positions as-is (debugging). */
   bool reproject = true;

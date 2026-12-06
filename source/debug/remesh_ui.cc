@@ -428,6 +428,13 @@ void RemeshUi::drawPanel()
   ImGui::SliderInt("local untangle iters", &P.quant_local_untangle_iters, -1, 400);
   tip("Tier-3 local fold-patch untangle steps. -1 keeps the quantizer default "
       "(80, or 0 with fast quantize); 0 turns it off.");
+  ImGui::Checkbox("cone lattice", &P.quant_cone_lattice);
+  tip("Lock every +-1 and valence-6 cone onto an integer lattice point before "
+      "the seams are rounded, so its rim closes as an irregular vertex instead "
+      "of a capped hole. Greedy rounding only.");
+  ImGui::Checkbox("cone lock +2", &P.quant_cone_lock_plus2);
+  tip("With cone lattice on, also lock the valence-2 (index +2) cones. The "
+      "extractor has no doublets, so these are left free by default.");
   ImGui::Checkbox("reproject", &P.reproject);
   tip("Snap the extracted quad mesh back onto the input surface so it matches "
       "the original shape. Off leaves it on the (smoother) solve surface.");

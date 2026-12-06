@@ -152,6 +152,12 @@ void QuantizeSolver::assembleBcur()
       rhsQuadPenalty(bcur, 2, p2, pc, kx, ky, lam_fix);
     }
   }
+  for (int i = 0; i < int(coneLocked.size()); i++) {
+    if (coneLocked[i]) {
+      bcur[2 * coneCls[i] + 0] += lam_fix * double(coneK[i][0]);
+      bcur[2 * coneCls[i] + 1] += lam_fix * double(coneK[i][1]);
+    }
+  }
 }
 
 // Base block-diagonal system (M4 stiffness on U and on V) + per-component pins
@@ -188,6 +194,13 @@ void QuantizeSolver::assemble()
       M2 pc[2] = {B, negM(A)};
       addQuadPenalty(trips, 2, p1, pc, lam_fix);
       addQuadPenalty(trips, 2, p2, pc, lam_fix);
+    }
+  }
+  // Cone locks: lam_fix * ||x_c - k_c||^2 on the cone's pinned class.
+  for (int i = 0; i < int(coneLocked.size()); i++) {
+    if (coneLocked[i]) {
+      trips.emplace_back(2 * coneCls[i] + 0, 2 * coneCls[i] + 0, lam_fix);
+      trips.emplace_back(2 * coneCls[i] + 1, 2 * coneCls[i] + 1, lam_fix);
     }
   }
   assembleBcur();
@@ -231,6 +244,12 @@ void QuantizeSolver::assembleValues()
       }
     }
   }
+  for (int i = 0; i < int(coneLocked.size()); i++) {
+    if (coneLocked[i]) {
+      Av[diagSlots[2 * coneCls[i] + 0]] += lam_fix;
+      Av[diagSlots[2 * coneCls[i] + 1]] += lam_fix;
+    }
+  }
   assembleBcur();
   assemble_acc += msSince(t0);
 }
@@ -269,6 +288,12 @@ void QuantizeSolver::assembleRhs(Eigen::VectorXd &rhs)
     rhs[2 * g.cla[s] + 1] += lam_fix * ry;
     rhs[2 * g.cla2[s] + 0] += lam_fix * rx;
     rhs[2 * g.cla2[s] + 1] += lam_fix * ry;
+  }
+  for (int i = 0; i < int(coneLocked.size()); i++) {
+    if (coneLocked[i]) {
+      rhs[2 * coneCls[i] + 0] += lam_fix * double(coneK[i][0]);
+      rhs[2 * coneCls[i] + 1] += lam_fix * double(coneK[i][1]);
+    }
   }
 }
 

@@ -62,6 +62,9 @@ struct RemeshRunReport {
   int parametrization_folds = 0;
   double min_jacobian = 0.0;
   bool quantize_feasible = false;
+  // fast_quantize's DIRECT map was infeasible and the GREEDY fallback ran (the
+  // only path that applies cone locks under fast_quantize).
+  bool quantize_fallback = false;
 
   // Solve-mesh face count at field time (post pre-remesh) — the
   // fold-fraction denominator for the Tier-8 retry rules.

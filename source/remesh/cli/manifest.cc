@@ -131,6 +131,8 @@ bool writeManifest(const char *path,
   std::fprintf(f, "    \"quant_seam_relax_iters\": %d,\n", p.quant_seam_relax_iters);
   std::fprintf(
       f, "    \"quant_local_untangle_iters\": %d,\n", p.quant_local_untangle_iters);
+  std::fprintf(f, "    \"quant_cone_lattice\": %s,\n", jb(p.quant_cone_lattice));
+  std::fprintf(f, "    \"quant_cone_lock_plus2\": %s,\n", jb(p.quant_cone_lock_plus2));
   std::fprintf(f, "    \"reproject\": %s,\n", jb(p.reproject));
   std::fprintf(f, "    \"cap_odd_holes\": %s,\n", jb(p.cap_odd_holes));
   std::fprintf(f, "    \"smooth_iterations\": %d,\n", p.smooth_iterations);
@@ -244,6 +246,7 @@ bool writeManifest(const char *path,
   std::fprintf(f, "    \"parametrization_folds\": %d,\n", rep.parametrization_folds);
   std::fprintf(f, "    \"min_jacobian\": %.9g,\n", rep.min_jacobian);
   std::fprintf(f, "    \"quantize_feasible\": %s,\n", jb(rep.quantize_feasible));
+  std::fprintf(f, "    \"quantize_fallback\": %s,\n", jb(rep.quantize_fallback));
   std::fprintf(f, "    \"solve_faces\": %d,\n", rep.solve_faces);
   std::fprintf(f, "    \"derived_edge_length\": %.9g,\n", rep.derived_edge_length);
   std::fprintf(f, "    \"quad_count_actual\": %d,\n", rep.quad_count_actual);
@@ -280,6 +283,13 @@ bool writeManifest(const char *path,
   std::fprintf(f, "      \"cones_lockset\": %d,\n", qz.cones_lockset);
   std::fprintf(f, "      \"cones_open\": %d,\n", qz.cones_open);
   std::fprintf(f, "      \"cones_outside\": %d,\n", qz.cones_outside);
+  std::fprintf(f, "      \"cones_locked\": %d,\n", qz.cones_locked);
+  std::fprintf(f, "      \"cone_lock_batches\": %d,\n", qz.cone_lock_batches);
+  std::fprintf(f, "      \"cone_lock_unforced\": %d,\n", qz.cone_lock_unforced);
+  std::fprintf(f, "      \"cone_shift_sum\": %.9g,\n", qz.cone_shift_sum);
+  std::fprintf(f, "      \"cone_shift_max\": %.9g,\n", qz.cone_shift_max);
+  std::fprintf(f, "      \"max_cone_residual\": %.9g,\n", qz.max_cone_residual);
+  std::fprintf(f, "      \"cone_lock_coincident\": %d,\n", qz.cone_lock_coincident);
   std::fprintf(f, "      \"gs_rounds\": %d,\n", qz.gs_rounds);
   std::fprintf(f, "      \"gs_converged\": %d,\n", qz.gs_converged);
   std::fprintf(f, "      \"gs_visits\": %d,\n", qz.gs_visits);
@@ -301,7 +311,8 @@ bool writeManifest(const char *path,
   std::fprintf(f, "      \"gs_ms\": %.9g,\n", qz.gs_ms);
   std::fprintf(f, "      \"tier1b_ms\": %.9g,\n", qz.tier1b_ms);
   std::fprintf(f, "      \"stiffen_ms\": %.9g,\n", qz.stiffen_ms);
-  std::fprintf(f, "      \"tier3_ms\": %.9g\n", qz.tier3_ms);
+  std::fprintf(f, "      \"tier3_ms\": %.9g,\n", qz.tier3_ms);
+  std::fprintf(f, "      \"lock_cones_ms\": %.9g\n", qz.lock_cones_ms);
   std::fprintf(f, "    },\n");
   // Extraction hole accounting (Tier 6): why each residual output boundary rim
   // was capped or left open.
