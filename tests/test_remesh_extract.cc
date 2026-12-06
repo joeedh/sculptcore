@@ -255,6 +255,8 @@ void testSphereExtract()
 {
   Mesh *s = mesh::makeUVSphere(24, 32, 1.0f);
   remesh::ExtractStats st;
+  // TODO: re-tighten to capOdd off (all-quad, euler 2) in cone-lattice Phase 1;
+  // half-integer cones leave odd rims that only the odd-cap pass closes.
   Mesh *out = runExtract(s, 0.15f, st, /*sharp=*/false, /*curvature=*/true, /*capOdd=*/true);
   TASSERT(out != nullptr);
   if (out) {
@@ -364,6 +366,8 @@ void testCubeExtract()
     RemeshReport r = remeshValidate(*out);
     report("cube", r);
     TASSERT(st.ok);
+    // TODO: add r.all_quad and r.irregular_interior_verts == 8 in cone-lattice
+    // Phase 1, once every corner locks to Z^2 instead of half of them at random.
     TASSERT(r.manifold);
     TASSERT(r.euler == 2);
     TASSERT(r.inverted_faces == 0);
@@ -450,6 +454,8 @@ void testReproject()
 {
   Mesh *s = mesh::makeUVSphere(24, 32, 1.0f);
   remesh::ExtractStats st;
+  // TODO: re-tighten to capOdd off (all-quad, euler 2) in cone-lattice Phase 1;
+  // half-integer cones leave odd rims that only the odd-cap pass closes.
   Mesh *out = runExtract(s, 0.15f, st, /*sharp=*/false, /*curvature=*/true, /*capOdd=*/true);
   TASSERT(out != nullptr);
   if (out) {

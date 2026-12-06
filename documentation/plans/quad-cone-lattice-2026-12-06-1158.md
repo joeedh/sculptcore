@@ -4,8 +4,9 @@ Status: pressure-tested on 2026-12-06 by three adversarial reviews (per-phase
 buildability, semantics and correctness, cross-cutting seams and gates). Their
 findings are folded in below; the last section records what changed. Phase 0a
 landed (b35ceac). Phase 0c found that M5 realizes every quarter-index cone with
-the opposite holonomy (see "Phase 0c result"), so work is stopped before 0b
-pending the user's decision.
+the opposite holonomy (see "Phase 0c result"). The user approved fixing it first;
+the fix is 5e9a63b, with its test follow-ups in the next commit (see "Rotation fix
+results"). Phase 0b is re-run on the fixed pipeline.
 
 ## Goal
 
@@ -279,6 +280,37 @@ Fixing the convention also needs the other users of the rotation sense made to
 agree: `vertexHolonomy`/`loopClosureResidual`, Tier-1b, the cone lock set's
 forced positions, and the M4 diagnostics. The experiment touched only Aop and Bop.
 
+## Rotation fix results (2026-12-06)
+
+5e9a63b reverses the rotation sense everywhere it is applied: the quantizer's
+`Aop`/`Bop` and uv write-out, `vertexHolonomy` (and through it
+`loopClosureResidual`, `classifyCones` and Tier-1b), the extractor's
+`regaugeChart`, and the M4 diagnostics. `testCubeExtract` gates it: all 8 cube
+corners realize 270° and the map has no uv folds. On the old convention 0 of 8
+corners realize 270°, with 10 uv folds and 6 inverted output faces.
+
+Corpus, b35ceac build against the fix, seed 1 (seed 2 agrees within noise):
+
+| asset | quads | param folds | inverted | irregular | regular | area ratio | capped rims | quantize s |
+|---|---|---|---|---|---|---|---|---|
+| fandisk | 11240 → 17200 | 90 → 1 | 10 → 0 | 424 → 178 | 0.962 → 0.990 | 380 → 5.8 | 58 → 43 | 6.3 → 3.5 |
+| rockerarm | 12000 → 18200 | 187 → 4 | 3 → 0 | 432 → 168 | 0.964 → 0.991 | 108 → 7.1 | 56 → 36 | 8.1 → 4.0 |
+| simple-closed | 7312 → 9840 | 63 → 3 | 3 → 0 | 224 → 52 | 0.969 → 0.995 | 37.7 → 4.6 | 16 → 16 | 0.46 → 0.31 |
+| fox (15k, pre-remesh) | 12500 → 17200 | 1310 → 504 | 152 → 29 | 2740 → 2450 | 0.782 → 0.858 | 698 → 108 | 355 → 447 | 189 → 36 |
+| fox-default | 11900 → 15800 | 1420 → 475 | 72 → 23 | 2060 → 1640 | 0.827 → 0.897 | 552 → 1160 | 211 → 277 | 80 → 18 |
+| anime-girl | 59 → 312 | 436 → 100 | 10 → 15 | 40 → 76 | 0.437 → 0.754 | 79 → 40 | 5 → 19 | 1.1 → 0.13 |
+
+Regressions to carry:
+
+- fox's capped rims rise 355 → 447 and its odd capped rims 206 → 353. A
+  half-integer cone now leaves an odd rim, where the flipped holonomy left an
+  even one. The half-integer share of cones is unchanged at about 50%.
+- fox-default's worst area ratio doubles (552 → 1160) and its cap triangles rise
+  38 → 56.
+- Quad counts overshoot the 15000 target by 15–20% (fox, fandisk, rockerarm).
+  The count derivation was calibrated on a pipeline that lost area to folds.
+  Recalibrating it is an open follow-up and is not retuned here.
+
 ## Phase 1: cone locks in the solver
 
 - `QuantizeParams::cone_lattice` (bool, default false until Phase 3).
@@ -335,6 +367,15 @@ In tests/test_remesh_extract.cc, add a radius-1 UV sphere at target 0.1 to
 parity hole, but `cap_odd_holes` may now close it anyway. Gate on
 `extract_stats.holes_capped` through the `RemeshRunReport*` argument, as
 `testPerComponent` does, with the expected value taken from a run on head.
+
+Re-tighten the tests the rotation fix loosened. Each carries a `TODO:` naming
+this phase:
+
+- tests/test_remesh_extract.cc `testCubeExtract`: add `all_quad` and exactly 8
+  irregular interior verts.
+- tests/test_remesh_extract.cc `testSphereExtract` and `testReproject`: run with
+  `capOdd` off again and keep their all-quad and Euler-2 assertions.
+- tests/test_remesh_preremesh.cc `testPipelineCountMode`: restore `r.all_quad`.
 
 Phase 1 is accepted when the corpus with the flag off is byte-identical to head,
 and the new tests pass.
@@ -436,9 +477,18 @@ user's decision, made on this table.
   closed-fan |index| = 2 vertices on fox seed 1, which is likely a float/double
   tie at ±π/4 between the field and seamless_internal.cc.
 - The shipped corpus anime-girl entry (`target 0.05, pre-remesh 1,
-  pre-remesh-target 0.05`) yields 59 quads, on the base branch as well. Find out
-  whether `target` is misread against the model's scale or the pre-remesh
-  collapses the mesh, then fix the entry or the pipeline.
+  pre-remesh-target 0.05`) yields 59 quads on the flipped convention and 312
+  after the rotation fix, still far under its scale. Find out whether `target`
+  is misread against the model's scale or the pre-remesh collapses the mesh,
+  then fix the entry or the pipeline.
+- Recalibrate the target-quad-count derivation, which overshoots by 15–20% on
+  the fixed pipeline.
+- Re-check the filtering-tier gate decisions, all measured on the flipped
+  convention: Tier 5 singularity pair cancellation (gate 5 bench A/B), Tier 6
+  boundary policy and the `cap_odd_holes` default, Tier 7 feature-graph
+  hysteresis, Tier 8 retry ladder thresholds and presets, and Tier 9 field-aligned
+  pre-remesh. The fold-repair tuning (`quant_inj_iters`, seam relax, local
+  untangle) belongs to this plan's Phase 4.
 - The dual-extraction plan stays on hold. Revisit its Phase 8 hybrid only if fold
   rims become the largest class after this plan lands.
 - QGP-style quantization (singularity-merging.md altitude 3) would place cones on

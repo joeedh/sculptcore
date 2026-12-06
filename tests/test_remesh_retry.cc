@@ -21,6 +21,7 @@
 #include "remesh/remesh_params.h"
 #include "remesh/remesh_report.h"
 
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 
@@ -121,12 +122,33 @@ void testRetryOffAndCleanParity()
   litestl::alloc::Delete<Mesh>(s);
 }
 
-// The pipeline sphere at this density carries enough parametrization folds to
-// trip the noisy-folds rung: the loop must escalate field_smoothness then
-// pre_remesh and the winner must beat the initial attempt on folds.
+/** Displaces every vertex radially by a deterministic hash in [-amp, amp]. */
+void addRadialNoise(Mesh *m, float amp)
+{
+  for (int v : m->v) {
+    uint32_t h = uint32_t(v) * 2654435761u;
+    h ^= h >> 15;
+    h *= 2246822519u;
+    h ^= h >> 13;
+    float t = float(h & 0xffff) / 65535.0f * 2.0f - 1.0f;
+    litestl::math::float3 p = m->v.co[v];
+    float len = p.length();
+    if (len > 0.0f) {
+      float k = 1.0f + amp * t / len;
+      m->v.co[v] = litestl::math::float3(p[0] * k, p[1] * k, p[2] * k);
+    }
+  }
+  m->recalc_normals();
+}
+
+/** A finely tessellated sphere with 1% radial noise carries enough parametrization
+ * folds to trip the noisy-folds rung: the loop must escalate field_smoothness then
+ * pre_remesh and the winner must beat the initial attempt on folds. The clean
+ * pipeline sphere stopped folding once M5's seam rotation sense was fixed. */
 void testRetryEngagesAndImprovesFolds()
 {
-  Mesh *s = makeUVSphere(24, 32, 2.0f);
+  Mesh *s = makeUVSphere(36, 48, 2.0f);
+  addRadialNoise(s, 0.02f);
 
   remesh::RemeshParams p;
   p.target_edge_length = 0.1f;

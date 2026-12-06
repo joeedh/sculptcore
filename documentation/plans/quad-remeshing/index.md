@@ -34,5 +34,6 @@ files. The shipped implementation is described in
   half-integer cones, not folds, cause the extractor's holes, so the cone-lattice
   plan comes first.
 - [../quad-cone-lattice-2026-12-06-1158.md](../quad-cone-lattice-2026-12-06-1158.md):
-  locks every cone to the integer lattice in M5 quantization. Stopped after Phase
-  0c, which found M5's seam transitions rotate the wrong way at every cone.
+  locks every cone to the integer lattice in M5 quantization. Its Phase 0c found
+  M5's seam transitions rotated the wrong way at every cone; that is fixed, and
+  the filtering-tier gates listed in its follow-ups need re-checking.
