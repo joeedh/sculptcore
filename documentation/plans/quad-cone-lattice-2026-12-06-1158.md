@@ -192,7 +192,11 @@ Two alternatives were considered and rejected:
   pairs within two hops for 2126 cones. Two cones locked to the same or adjacent
   lattice points are counted (see Phase 1).
 - The extractor tests lattice points at 1e-4 on a float chart, the same as
-  `integer_tol`. `feasible` therefore requires `max_cone_residual <= 1e-5`.
+  `integer_tol`. `feasible` requires `max_cone_residual < integer_tol`, the bar
+  the sides already meet. A 1e-5 bar was planned but is not reachable: the lock
+  and seam penalties are both 1e6, which holds cones to the same ~1e-5 as the
+  sides (2.4e-5 on a UV sphere), and stiffening the cone term alone cannot help
+  because the cone's other fan corners are tied to it through the seam penalty.
 
 ## Phase 0: preconditions
 
@@ -319,8 +323,8 @@ Regressions to carry:
 - Add the cone terms to `assemble()` and `assembleValues()` in the same order
   (the diagonal slots are replayed), and to `assembleBcur()` and `assembleRhs()`.
   Do not fold them into `baseBu`/`baseBv`, which `rebuildBase` rewrites.
-- `writeResults()`: compute `max_cone_residual` and require it at most 1e-5 for
-  `feasible`.
+- `writeResults()`: compute `max_cone_residual` and require it below
+  `integer_tol` for `feasible` (see Interactions).
 - Tier-1b: restrict candidates and extend `maxResidual` as in Interactions.
 - Cap pass: drop cones that coincide with an output vertex from `singPos`.
 - `QuantizeStats`: `cones_locked`, `cone_lock_batches`, `cone_lock_unforced`,

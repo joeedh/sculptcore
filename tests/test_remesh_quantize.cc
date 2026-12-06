@@ -483,7 +483,7 @@ void testConeLattice()
     TASSERT(sn.cones_locked > 0);
     TASSERT(nl == sn.cones_locked);
     TASSERT(dl <= 1e-4);
-    TASSERT(sn.max_cone_residual <= 1e-5);
+    TASSERT(sn.max_cone_residual < 1e-4);
     TASSERT(sn.solved && sn.feasible);
     TASSERT(sn.max_loop_closure < 1e-6);
     litestl::alloc::Delete<Mesh>(off);

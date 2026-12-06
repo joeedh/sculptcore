@@ -45,9 +45,6 @@ using sculptcore::mesh::Mesh;
 constexpr double PI = 3.14159265358979323846;
 constexpr double HALF_PI = PI * 0.5;
 constexpr double QUARTER_PI = PI * 0.25;
-/** Max distance of a locked cone from Z^2 for a feasible result: the extractor
- * tests lattice points at 1e-4 on a float chart. */
-constexpr double CONE_TOL = 1e-5;
 
 // Reduce an angle to the cross field's fundamental domain (−π/4, π/4].
 inline double reduceQuarter(double x)

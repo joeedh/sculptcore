@@ -135,7 +135,7 @@ struct QuantizeStats {
   double field_dev_frac = 0.0;
   int iters = 0;         // greedy rounding rounds run
   bool solved = false;   // linear solves succeeded
-  bool feasible = false; // integrality reached within integer_tol (no spirals)
+  bool feasible = false; // sides and locked cones within integer_tol (no spirals)
 
   // Tier-5 gate diagnostic, measured on the raw seamless solve: pairs =
   // opposite-index poles within 2 vertex hops; near_pairs = folded faces

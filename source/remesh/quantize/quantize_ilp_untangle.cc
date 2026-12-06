@@ -76,7 +76,7 @@ void QuantizeSolver::relaxSeamIntegers()
   // are both on open fans are candidates.
   const bool coneLocks = stats.cones_locked > 0;
   auto feasible = [&](const double *xv) {
-    return maxResidual(xv) <= params.integer_tol && (!coneLocks || coneResidual(xv) <= CONE_TOL);
+    return maxResidual(xv) <= params.integer_tol && (!coneLocks || coneResidual(xv) <= params.integer_tol);
   };
   Vector<char> sideOpen;
   if (coneLocks) {

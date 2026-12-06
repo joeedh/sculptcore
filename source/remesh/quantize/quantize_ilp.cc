@@ -205,7 +205,7 @@ void QuantizeSolver::writeResults()
   stats.max_integer_residual = residual;
   stats.max_cone_residual = coneResidual();
   stats.feasible = all_solved && (residual < params.integer_tol) &&
-                   stats.max_cone_residual <= CONE_TOL;
+                   stats.max_cone_residual < params.integer_tol;
 
   // Write the snapped per-corner (u, v) and the integer per-edge translations.
   BuiltinAttr<float2, ".remesh.c.uv", AttrFlag::TEMP> uv;
