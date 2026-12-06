@@ -312,8 +312,9 @@ struct QuantizeSolver {
   double lam_seam = 1.0e6;
   const double lam_fix;
 
-  // Per-side affine operators A = R(period - ga), B = R(-gb): the un-gauged seam
-  // translation of an endpoint corner-pair is t = B x_b - A x_a.
+  // Per-side affine operators A = R(ga - period), B = R(gb): the un-gauged seam
+  // translation of an endpoint corner-pair is t = B x_b - A x_a, which makes the
+  // un-gauged transition uv_b = R(-period) uv_a + t.
   Vector<M2> Aop, Bop;
 
   // Sides locked to an integer (g.t_int[s]) so far.

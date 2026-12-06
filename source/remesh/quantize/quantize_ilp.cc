@@ -49,8 +49,8 @@ QuantizeSolver::QuantizeSolver(Mesh &m_,
   Aop.resize(S);
   Bop.resize(S);
   for (int s = 0; s < S; s++) {
-    Aop[s] = rotM(g.period[s] - g.ga[s]);
-    Bop[s] = rotM(-g.gb[s]);
+    Aop[s] = rotM(g.ga[s] - g.period[s]);
+    Bop[s] = rotM(g.gb[s]);
   }
 
   fixed.resize(S);
@@ -216,7 +216,7 @@ void QuantizeSolver::writeResults()
     for (int i = i0; i < i1; i++) {
       int f = faceIds[i];
       gauge_rot[f] = short(sys.gauge[f]);
-      double ang = -double(sys.gauge[f]) * HALF_PI;
+      double ang = double(sys.gauge[f]) * HALF_PI;
       int c0 = m.l.c[m.f.l[f]], cc = c0;
       do {
         int cl = sys.cornerClass[cc];

@@ -108,7 +108,7 @@ inline bool nearInt(double x, double eps)
 }
 
 /** Fills `guv` (indexed by corner) with the stored .remesh.c.uv rotated by each
- * face's +gauge_rot*90, which gives one coherent chart over the cut-open disk. */
+ * face's -gauge_rot*90, which gives one coherent chart over the cut-open disk. */
 void regaugeChart(Mesh &m, Vector<float2> &guv);
 
 /** Reads triangle f's corners, gauged chart coordinates and 3D positions. Each

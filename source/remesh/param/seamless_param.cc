@@ -84,8 +84,8 @@ SeamlessParamStats computeSeamlessParam(Mesh &m, const SeamlessParamParams &para
     stats.solved = (solver.info() == Eigen::Success);
   }
 
-  // Un-gauge to a per-corner (u, v): rotate the gauged class value back by
-  // -R_f*90 so non-cut transitions become pure rotations with zero translation.
+  // Un-gauge to a per-corner (u, v): rotate the gauged class value by +R_f*90 so
+  // non-cut transitions become pure rotations R(-period*90) with zero translation.
   BuiltinAttr<float2, ".remesh.c.uv", AttrFlag::TEMP> uv;
   uv.ensure(m.c.attrs);
   BuiltinAttr<short, ".remesh.f.gauge_rot", AttrFlag::TEMP> gauge_rot;
@@ -93,7 +93,7 @@ SeamlessParamStats computeSeamlessParam(Mesh &m, const SeamlessParamParams &para
   for (int f : m.f) {
     int Rf = sys.gauge[f];
     gauge_rot[f] = short(Rf);
-    double ang = -double(Rf) * HALF_PI;
+    double ang = double(Rf) * HALF_PI;
     int c0 = m.l.c[m.f.l[f]], cc = c0;
     do {
       int cl = sys.cornerClass[cc];
@@ -103,7 +103,7 @@ SeamlessParamStats computeSeamlessParam(Mesh &m, const SeamlessParamParams &para
     } while (cc != c0);
   }
 
-  // Per-edge seam translation t = uv(cb) - R(period*90)*uv(ca). Zero on non-cut
+  // Per-edge seam translation t = uv(cb) - R(-period*90)*uv(ca). Zero on non-cut
   // edges by construction; the cut-edge values are what M5 quantizes.
   BuiltinAttr<float2, ".remesh.e.translation", AttrFlag::TEMP> trans;
   trans.ensure(m.e.attrs);
@@ -120,7 +120,7 @@ SeamlessParamStats computeSeamlessParam(Mesh &m, const SeamlessParamParams &para
     int cb = m.c.next[c2]; // corner in fb at the same vertex
     float2 uva = uv[c1];
     float2 uvb = uv[cb];
-    float2 ra = rot(double(sys.periodEC[e]) * HALF_PI, uva);
+    float2 ra = rot(-double(sys.periodEC[e]) * HALF_PI, uva);
     float2 t(uvb[0] - ra[0], uvb[1] - ra[1]);
     trans[e] = t;
     if (is_cut[e]) {

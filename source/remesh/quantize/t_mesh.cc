@@ -112,14 +112,14 @@ bool vertexHolonomy(Mesh &m,
     int side = g ? g->sideOfEdge[e] : -1;
     float2 t = (side >= 0) ? g->t_int[side] : float2(0.0f, 0.0f);
     int fc = m.l.f[m.c.l[c]];
-    if (fc == fa) { // forward fa->fb: X_fb = R(p)X_fa + t
-      Tacc = rot90(p, Tacc);
-      Tacc = float2(Tacc[0] + t[0], Tacc[1] + t[1]);
-      Racc += p;
-    } else { // inverse fb->fa: X_fa = R(-p)(X_fb - t)
-      Tacc = float2(Tacc[0] - t[0], Tacc[1] - t[1]);
+    if (fc == fa) { // forward fa->fb: X_fb = R(-p)X_fa + t
       Tacc = rot90(-p, Tacc);
+      Tacc = float2(Tacc[0] + t[0], Tacc[1] + t[1]);
       Racc -= p;
+    } else { // inverse fb->fa: X_fa = R(p)(X_fb - t)
+      Tacc = float2(Tacc[0] - t[0], Tacc[1] - t[1]);
+      Tacc = rot90(p, Tacc);
+      Racc += p;
     }
     c = m.c.next[m.c.radial_next[c]]; // next corner around v
     if (++guard > 4096) {

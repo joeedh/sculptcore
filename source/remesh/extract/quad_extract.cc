@@ -28,9 +28,9 @@ void regaugeChart(Mesh &m, Vector<float2> &guv)
   uv.ensure(m.c.attrs);
 
   // Re-gauge to the globally-coherent chart. The stored uv is un-gauged (each
-  // face rotated back by -R_f*90), so on a curved, non-trivial-topology surface
+  // face rotated by +R_f*90), so on a curved, non-trivial-topology surface
   // the per-face charts spiral and the uv range collapses. Rotating each corner
-  // by +R_f*90 recovers the gauged class variable, which is identical across
+  // by -R_f*90 recovers the gauged class variable, which is identical across
   // every non-cut edge -> one coherent chart over the cut-open disk, so lattice
   // enumeration and a 3D-position weld stay robust.
   BuiltinAttr<short, ".remesh.f.gauge_rot", AttrFlag::TEMP> gauge_rot;
@@ -40,7 +40,7 @@ void regaugeChart(Mesh &m, Vector<float2> &guv)
     int R = ((int(gauge_rot[f]) % 4) + 4) % 4;
     int c0 = m.l.c[m.f.l[f]], cc = c0;
     do {
-      guv[cc] = rot2(R, uv[cc]);
+      guv[cc] = rot2(-R, uv[cc]);
       cc = m.c.next[cc];
     } while (cc != c0);
   }

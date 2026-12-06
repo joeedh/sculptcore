@@ -23,7 +23,7 @@ struct Mesh;
 namespace sculptcore::remesh {
 
 // One "side" = one interior cut edge, oriented fa = face(e.c) -> fb = radial. A
-// single affine transition (R(90*period), t) must hold at BOTH endpoints, so we
+// single affine transition (R(-90*period), t) must hold at BOTH endpoints, so we
 // record the corner-class pair at each endpoint (1 = vertex v(e.c), 2 = the other
 // vertex) and tie them to one shared integer translation.
 struct QuantGraph {
@@ -65,7 +65,7 @@ bool vertexHolonomy(mesh::Mesh &m,
                     litestl::math::float2 &T);
 
 /* Max over interior (non-singular) vertices of the one-ring loop-closure
- * residual: compose the integer transitions (rotation by 90*period + integer
+ * residual: compose the integer transitions (rotation by -90*period + integer
  * translation g.t_int) around each vertex; a valid integer-grid map returns to
  * the identity, so a nonzero residual means the quantized map spirals there.
  * periodEC is the full per-edge period array. */

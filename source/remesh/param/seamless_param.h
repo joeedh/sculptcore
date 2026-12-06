@@ -14,7 +14,7 @@
  * single (u, v) variable (union-find over corners), and u and v decouple into
  * two scalar Poisson solves on the same cotangent-style Laplacian over the cut
  * mesh (Eigen SimplicialLDLT, SPD). The per-corner output is then un-gauged
- * (rotated back by −R_f·90°), which makes the non-cut transition exactly
+ * (rotated by +R_f·90°), which makes the non-cut transition exactly
  * R(−90°·period) with zero translation. See documentation/plans/quad-remeshing/index.md.
  *
  * Writes .remesh.c.uv (float2), .remesh.e.translation (float2),

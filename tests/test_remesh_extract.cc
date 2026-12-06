@@ -28,6 +28,7 @@
 
 #include "litestl/math/vector.h"
 #include "litestl/util/alloc.h"
+#include "mesh/attribute_builtin.h"
 #include "mesh/mesh.h"
 #include "mesh/mesh_iter.h"
 #include "mesh/mesh_shapes.h"
@@ -45,6 +46,7 @@
 #include "obj_load.h"
 #include "test_config.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 
@@ -253,7 +255,7 @@ void testSphereExtract()
 {
   Mesh *s = mesh::makeUVSphere(24, 32, 1.0f);
   remesh::ExtractStats st;
-  Mesh *out = runExtract(s, 0.15f, st, /*sharp=*/false, /*curvature=*/true);
+  Mesh *out = runExtract(s, 0.15f, st, /*sharp=*/false, /*curvature=*/true, /*capOdd=*/true);
   TASSERT(out != nullptr);
   if (out) {
     RemeshReport r = remeshValidate(*out);
@@ -265,6 +267,109 @@ void testSphereExtract()
     litestl::alloc::Delete<Mesh>(out);
   }
   litestl::alloc::Delete<Mesh>(s);
+}
+
+/** Builds an axis-aligned unit cube with each face split into n x n quads,
+ * outward-wound, with the face grids welded along the cube edges. */
+Mesh *makeSubdividedCube(int n)
+{
+  using litestl::math::float3;
+  using litestl::util::Vector;
+  Mesh *m = litestl::alloc::New<Mesh>("Mesh Cube");
+  int k = n + 1;
+  Vector<int> verts;
+  verts.resize(k * k * k);
+  for (int i = 0; i < k * k * k; i++)
+    verts[i] = -1;
+  auto vat = [&](int x, int y, int z) {
+    int &v = verts[(x * k + y) * k + z];
+    if (v < 0)
+      v = m->make_vertex(float3(
+          float(x) / float(n) - 0.5f, float(y) / float(n) - 0.5f, float(z) / float(n) - 0.5f));
+    return v;
+  };
+  Vector<int> vs;
+  for (int ax = 0; ax < 3; ax++) {
+    for (int side = 0; side <= n; side += n) {
+      for (int i = 0; i < n; i++) {
+        for (int j = 0; j < n; j++) {
+          int q[4][3];
+          int uv[4][2] = {{i, j}, {i + 1, j}, {i + 1, j + 1}, {i, j + 1}};
+          for (int c = 0; c < 4; c++) {
+            q[c][ax] = side;
+            q[c][(ax + 1) % 3] = uv[c][0];
+            q[c][(ax + 2) % 3] = uv[c][1];
+          }
+          vs.clear();
+          for (int c = 0; c < 4; c++) {
+            int cc = side == n ? c : 3 - c; // the low side faces -axis
+            vs.append(vat(q[cc][0], q[cc][1], q[cc][2]));
+          }
+          m->make_face(vs);
+        }
+      }
+    }
+  }
+  m->recalc_normals();
+  return m;
+}
+
+/** A cube's cross field has exactly the eight index +1 corner cones. The
+ * quantizer's cut-edge transitions must realize each as a 270-degree cone; with
+ * the rotation sense reversed each corner becomes a 90-degree wedge, which forces
+ * folds by Gauss-Bonnet. Asserts the realized angles and a fold-free map. */
+void testCubeExtract()
+{
+  using litestl::math::float2;
+  Mesh *c = makeSubdividedCube(8);
+  remesh::ExtractStats st;
+  Mesh *out = runExtract(c, 0.05f, st, /*sharp=*/true, /*curvature=*/false, /*capOdd=*/true);
+  TASSERT(out != nullptr);
+
+  BuiltinAttr<float2, ".remesh.c.uv", AttrFlag::TEMP> uv;
+  uv.ensure(c->c.attrs);
+  BuiltinAttr<short, ".remesh.v.pole_index", AttrFlag::TEMP> pole;
+  pole.ensure(c->v.attrs);
+  litestl::util::Vector<double> ang;
+  ang.resize(int(c->v.capacity()));
+  for (int i = 0; i < ang.size(); i++)
+    ang[i] = 0.0;
+  int folds = 0;
+  for (int f : c->f) {
+    int c0 = c->l.c[c->f.l[f]];
+    int cs[3] = {c0, c->c.next[c0], c->c.next[c->c.next[c0]]};
+    for (int j = 0; j < 3; j++) {
+      float2 p0 = uv[cs[j]], p1 = uv[cs[(j + 1) % 3]], p2 = uv[cs[(j + 2) % 3]];
+      double ax = p1[0] - p0[0], ay = p1[1] - p0[1];
+      double bx = p2[0] - p0[0], by = p2[1] - p0[1];
+      double cr = ax * by - ay * bx;
+      ang[c->c.v[cs[j]]] += std::atan2(cr, ax * bx + ay * by) * 180.0 / 3.14159265358979;
+      if (j == 0 && cr <= 0.0)
+        folds++;
+    }
+  }
+  int cones = 0, right = 0;
+  for (int v : c->v) {
+    if (pole[v] == 0)
+      continue;
+    cones++;
+    if (pole[v] == 1 && std::fabs(ang[v] - 270.0) < 1.0)
+      right++;
+  }
+  fprintf(stderr, "[cube] cones=%d realized_270=%d uv_folds=%d\n", cones, right, folds);
+  TASSERT(cones == 8);
+  TASSERT(right == 8);
+  TASSERT(folds == 0);
+  if (out) {
+    RemeshReport r = remeshValidate(*out);
+    report("cube", r);
+    TASSERT(st.ok);
+    TASSERT(r.manifold);
+    TASSERT(r.euler == 2);
+    TASSERT(r.inverted_faces == 0);
+    litestl::alloc::Delete<Mesh>(out);
+  }
+  litestl::alloc::Delete<Mesh>(c);
 }
 
 // A capped cylinder is a closed genus-0 solid, but its two flat caps each meet
@@ -345,7 +450,7 @@ void testReproject()
 {
   Mesh *s = mesh::makeUVSphere(24, 32, 1.0f);
   remesh::ExtractStats st;
-  Mesh *out = runExtract(s, 0.15f, st, /*sharp=*/false, /*curvature=*/true);
+  Mesh *out = runExtract(s, 0.15f, st, /*sharp=*/false, /*curvature=*/true, /*capOdd=*/true);
   TASSERT(out != nullptr);
   if (out) {
     // Push every vertex uniformly off-surface (radial scale), then snap back. A
@@ -646,6 +751,7 @@ int main()
   testCylinderExtract();
   testTorusExtract();
   testSphereExtract();
+  testCubeExtract();
   testCappedCylinderExtract();
   testOddCapExtract();
   testReproject();
