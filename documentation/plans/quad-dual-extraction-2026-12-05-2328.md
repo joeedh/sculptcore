@@ -3,7 +3,9 @@
 Status: pressure-tested on 2026-12-06 by three adversarial reviews (per-phase
 buildability, semantics and correctness, cross-cutting seams and gates). Their
 surviving findings are folded in below; the last section records what changed.
-Phase 0 is in progress.
+Phase 0 is done and its gate failed: half-integer cones, not folds, cause the
+holes (see "Phase 0 results"). Phases 1–8 are on hold in favour of a cone-parity
+plan.
 
 ## Goal
 
@@ -149,6 +151,52 @@ Gate: continue to Phase 1 only if fold-only rims are the largest class, summed
 over fox and anime-girl across five seeds, and their count follows the fold count
 when PRIMAL runs with repair on versus off. If half-integer-cone rims dominate,
 write the cone-parity plan instead.
+
+## Phase 0 results (2026-12-06)
+
+0a–0d landed as diagnostics; the extracted meshes are byte-identical to the split
+branch on six corpus entries over two seeds. The counters are the `cones_*`,
+`skip_*` and `rims_*` fields of the manifest's `run.extract` block
+(remesh/extract/quad_extract_census.cc).
+
+0c deviates from the text above. Rims are attributed by 3D proximity, not by a
+per-node source face: a rim collects every skipped-face patch whose centroid
+lies within 1.5 output edge lengths of one of its vertices, every cone within
+that radius, and every cone in those patches. The classes are checked in order:
+no patch and no cone (`unattributed`), any half-integer or mixed cone
+(`cone_half`), one Z² cone on an even rim (`cone_benign`), other Z² cone cases
+(`fold_cones`), span skips only (`span`), net chart area <= 0 (`reverted`), and
+the rest (`fold`). `rims_cone_half_fold` counts the `cone_half` rims that also
+have folded faces near them. Proximity over-attributes cones on dense meshes, so
+the gate also leans on the repair on/off comparison, which does not depend on
+attribution.
+
+0e. Fold repair (stiffen + Tier-1b + Tier-3) is 69–77% of pipeline time on fox
+(about 47–91 s a run) and 3–27% on the other assets.
+
+Gate. fox and anime-girl, both `target-quads 15000, pre-remesh 1`, seeds 1–5,
+PRIMAL with the quantizer's repair defaults (on) versus `--inj-iters 0
+--seam-relax-iters 0 --local-untangle-iters 0` (off). Sums over the five seeds:
+
+| asset, repair | folds | capped rims | cone_half (with folds) | fold | fold_cones | reverted | cone_benign | unattributed | open |
+|---------------|------:|------------:|-----------------------:|-----:|-----------:|---------:|------------:|-------------:|-----:|
+| anime-girl, on | 6508 | 1275 | 1101 (802) | 0 | 88 | 29 | 55 | 2 | 29 |
+| anime-girl, off | 7263 | 1267 | 1085 (795) | 0 | 88 | 34 | 57 | 3 | 28 |
+| fox, on | 5976 | 1622 | 1483 (995) | 0 | 72 | 13 | 51 | 3 | 4 |
+| fox, off | 6821 | 1609 | 1473 (1007) | 0 | 62 | 14 | 55 | 5 | 4 |
+
+All 20 runs succeeded. Turning repair off adds 13% more folds (12484 to 14084)
+and changes the rim count by under 1% (2897 to 2876). No rim is fold-only in any
+run; `cone_half` is 89% of the classified rims. The clean assets agree: fandisk
+has 40 half-integer cones and 40 `cone_half` rims, rockerarm 44 and 38, with
+`rims_fold` 0 on both.
+
+The gate fails on both criteria. Fold-only rims are not the largest class, and
+the rim count does not follow the fold count. The holes come from half-integer
+cones, which neither the primal nor Ray's dual can represent, so the next step is
+the cone-parity plan (T0 + T1 even for K = ±1, T even for K = 2, enforced in M5).
+The same data shows the current fold repair buys almost no holes for its cost,
+which the cone-parity plan should re-measure once the cones sit on Z².
 
 ## Phase 1: wiring, sanitization and dual nodes
 
@@ -396,8 +444,8 @@ that changed the plan:
 
 - Transitions were stated in the wrong frame; the shift was unnecessary (now
   "Frames and transitions").
-- Cones are not on the integer grid, and about half of the ±1 cones sit on dual
-  lattice points (new section, measured).
+- M5 leaves cone positions unrounded, and about half of the ±1 cones sit on
+  dual lattice points (new section, measured).
 - The fold gate rejected every stress test before the dual ran (Phase 1 dispatch
   and test entry point).
 - The Phase 0 census could not separate benign cone rings, half-integer cones and
