@@ -267,7 +267,8 @@ The C++ core is gated by `tests/test_remesh_extract.cc` under `node make.mjs tes
 `remesh_debug_app` is an interactive GUI for loading/importing/generating assets,
 configuring params, running the remesher, watching live progress, and orbiting
 the shaded result with quad edges drawn. It can also be driven **headlessly** over
-a named pipe so an agent can inspect and control it.
+a control channel (a named pipe on Windows, a Unix-domain socket on Linux and
+macOS) so an agent can inspect and control it.
 
 ### Architecture
 
@@ -277,8 +278,8 @@ a named pipe so an agent can inspect and control it.
   this one object, so a button click and `node tools/remesh_dbg.mjs run_remesh` do
   exactly the same thing. Everything here runs on the **main thread**.
 - **The remesher runs as a separate process.** `runRemesh` spawns the standalone
-  `remesh_cli.exe` (built as its own self-contained exe — every module is a STATIC
-  lib) and parses its stdout. This means the remesher can be **rebuilt without
+  `remesh_cli` (built as its own self-contained executable — every module is a
+  STATIC lib) and parses its stdout. This means the remesher can be **rebuilt without
   restarting the app**: rebuild just the `remesh_cli` target (its exe is unlocked)
   and click Run again to pick up the new binary.
 - **Threading discipline:** the pipe accept/reader thread and the subprocess
@@ -315,8 +316,23 @@ cd sculptcore\build\native
 node ..\..\configureEnv.mjs cmake --build . --target remesh_cli
 ```
 
+On Linux the same targets build without the `.exe` suffix:
+
+```sh
+node make.mjs build native
+build/native/source/debug/remesh_debug_app
+```
+
 `remesh_debug_app [--asset NAME] [--width N] [--height N]`. Mouse: LMB/RMB orbit,
 Shift+LMB or MMB pan, scroll zoom.
+
+The Import... button opens the Win32 file dialog on Windows. On Linux and macOS it
+runs `zenity`, falling back to `kdialog`. If neither is installed, the panel shows
+a path field instead.
+
+`Subprocess` (`debug/subprocess.{h,cc}`) launches child jobs with `CreateProcessW`
+on Windows and `posix_spawnp` elsewhere. On POSIX each child gets its own process
+group, so killing a job also kills anything it spawned.
 
 ### The UI panel (`debug/remesh_ui.cc`)
 
@@ -461,10 +477,16 @@ node tools/remesh_corpus.mjs --only simple-closed
 
 ---
 
-## Headless control: the named pipe
+## Headless control: the pipe / socket
 
 `PipeServer` (`debug/remesh_pipe_server.{h,cc}`) listens on
-`\\.\pipe\sculpt-remesh-debug`. The accept thread reads one command line per
+`PipeServer::defaultEndpoint()`. On Windows that is the named pipe
+`\\.\pipe\sculpt-remesh-debug`. On Linux and macOS it is the Unix-domain socket
+`$XDG_RUNTIME_DIR/sculpt-remesh-debug.sock`, or `/tmp/sculpt-remesh-debug-<uid>.sock`
+when `XDG_RUNTIME_DIR` is unset. The socket is created owner-only (mode 0600). At
+startup a socket file left by a crashed run is removed, but a socket that another
+running instance still answers on is left alone and the new instance runs without
+a control channel. The accept thread reads one command line per
 connection, hands it to the main thread (drained each frame), waits for the reply,
 and writes it back framed with a lone `.` terminator line (`<body>\n.\n`). The
 handler runs on the main thread, so it can freely touch the scene.

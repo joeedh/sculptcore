@@ -7,7 +7,7 @@
 // same thing. Everything here runs on the MAIN thread (the pipe marshals its
 // commands onto it), so no locking is needed inside.
 
-#include "subprocess_win.h"
+#include "subprocess.h"
 
 #include "remesh/extract/reproject.h"
 #include "remesh/preremesh.h"
@@ -73,8 +73,8 @@ public:
   /* Execute one pipe command line; returns the reply body. */
   std::string handleCommand(const std::string &line);
 
-  /* Resolve <app-dir>/remesh_cli.exe (copied next to the app at build). */
-  static std::wstring remeshCliPath();
+  /* Resolve <app-dir>/remesh_cli[.exe] (copied next to the app at build). */
+  static std::string remeshCliPath();
 
   Scene &scene()
   {
@@ -156,8 +156,8 @@ private:
    * disabled; " (reproject skipped: ...)" when it couldn't run). */
   std::string reprojectToInput();
   bool startJob(Job kind,
-                const std::wstring &exe,
-                const std::vector<std::wstring> &args,
+                const std::string &exe,
+                const std::vector<std::string> &args,
                 const std::string &label);
   void handleLine(const std::string &line);
   std::string assetPath(const std::string &name) const;

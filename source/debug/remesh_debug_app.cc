@@ -1,8 +1,9 @@
 // Interactive quad-remesh debug app. Loads/imports/generates assets, runs the
 // standalone remesh_cli as a subprocess (so the remesher can be rebuilt without
 // restarting this app), and shows the shaded result with a quad-edge wireframe.
-// Orbit/pan/zoom with the mouse; an agent can drive it over the named pipe
-// \\.\pipe\sculpt-remesh-debug (see tools/remesh_dbg.mjs, or send `help`).
+// Orbit/pan/zoom with the mouse; an agent can drive it over the control
+// channel at PipeServer::defaultEndpoint(), a named pipe on Windows and a
+// Unix-domain socket elsewhere (see tools/remesh_dbg.mjs, or send `help`).
 //
 // All overlays (quad wireframe, curvature field, cross field, field edges,
 // streamlines) are emitted as world-space line geometry through the Scene's
@@ -724,7 +725,8 @@ void usage()
                "remesh_debug_app [--asset NAME] [--width N] [--height N]\n"
                "  --asset NAME   load this asset (OBJ stem) on startup\n"
                "  Mouse: LMB/RMB orbit, Shift+LMB/MMB pan, scroll zoom.\n"
-               "  Pipe:  \\\\.\\pipe\\sculpt-remesh-debug (send 'help').\n");
+               "  Pipe:  %s (send 'help').\n",
+               PipeServer::defaultEndpoint().c_str());
 }
 
 } // namespace
@@ -795,12 +797,13 @@ int main(int argc, char **argv)
     scene.setOverlayDrawCB(emitOverlays, &overlayCtx);
 
     PipeServer pipe;
-    if (!pipe.start(L"\\\\.\\pipe\\sculpt-remesh-debug",
+    const std::string endpoint = PipeServer::defaultEndpoint();
+    if (!pipe.start(endpoint,
                     [&app](const std::string &line) { return app.handleCommand(line); }))
     {
-      std::fprintf(stderr, "warning: pipe server failed to start\n");
+      std::fprintf(stderr, "warning: pipe server failed to start on %s\n", endpoint.c_str());
     } else {
-      std::printf("pipe server: \\\\.\\pipe\\sculpt-remesh-debug\n");
+      std::printf("pipe server: %s\n", endpoint.c_str());
     }
 
     while (!scene.window->shouldClose()) {

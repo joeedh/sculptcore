@@ -13,6 +13,7 @@
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_vulkan.h"
 
+#ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -21,6 +22,9 @@
 #endif
 #include <windows.h>
 #include <commdlg.h> // GetOpenFileNameW / OPENFILENAMEW (excluded by LEAN_AND_MEAN)
+#else
+#include <sys/wait.h>
+#endif
 
 #include <cstdio>
 #include <string>
@@ -52,6 +56,7 @@ VkDescriptorPool createImGuiDescriptorPool(VkDevice device)
   return pool;
 }
 
+#ifdef _WIN32
 std::string narrow(const std::wstring &w)
 {
   if (w.empty()) {
@@ -63,6 +68,37 @@ std::string narrow(const std::wstring &w)
   WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), s.data(), n, nullptr, nullptr);
   return s;
 }
+#else
+/** Runs a file-picker command and returns the chosen path, or "" if the user
+ * cancelled. Sets `missing` when the shell could not find the program. */
+std::string runPicker(const char *cmd, bool &missing)
+{
+  missing = false;
+  FILE *f = popen(cmd, "r");
+  if (!f) {
+    missing = true;
+    return std::string();
+  }
+  std::string out;
+  char buf[1024];
+  size_t n;
+  while ((n = std::fread(buf, 1, sizeof(buf), f)) > 0) {
+    out.append(buf, n);
+  }
+  int status = pclose(f);
+  if (status == -1 || !WIFEXITED(status)) {
+    return std::string();
+  }
+  if (WEXITSTATUS(status) == 127) {
+    missing = true;
+    return std::string();
+  }
+  while (!out.empty() && (out.back() == '\n' || out.back() == '\r')) {
+    out.pop_back();
+  }
+  return WEXITSTATUS(status) == 0 ? out : std::string();
+}
+#endif
 
 // Wrapped hover tooltip for the immediately-preceding widget. BeginItemTooltip
 // uses the ForTooltip hover flags (stationary + short delay + allow-when-disabled),
@@ -172,8 +208,17 @@ void RemeshUi::beginFrame()
   drawPanel();
 }
 
+void RemeshUi::importFile(const std::string &path)
+{
+  std::string err;
+  if (!app_->importAsset(path, err)) {
+    app_->status = "ERROR " + err;
+  }
+}
+
 void RemeshUi::doImport()
 {
+#ifdef _WIN32
   wchar_t file[MAX_PATH] = {0};
   OPENFILENAMEW ofn{};
   ofn.lStructSize = sizeof(ofn);
@@ -183,11 +228,28 @@ void RemeshUi::doImport()
   ofn.nMaxFile = MAX_PATH;
   ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
   if (GetOpenFileNameW(&ofn)) {
-    std::string err;
-    if (!app_->importAsset(narrow(file), err)) {
-      app_->status = "ERROR " + err;
-    }
+    importFile(narrow(file));
   }
+#else
+  // Modal like GetOpenFileNameW: the frame loop stalls until the picker closes.
+  bool missing = false;
+  std::string path = runPicker("zenity --file-selection --title='Import mesh' "
+                               "--file-filter='Meshes (*.obj) | *.obj' "
+                               "--file-filter='All files | *' 2>/dev/null",
+                               missing);
+  if (missing) {
+    path = runPicker("kdialog --title 'Import mesh' --getopenfilename . "
+                     "'*.obj|Meshes (*.obj)' 2>/dev/null",
+                     missing);
+  }
+  if (missing) {
+    showPathEntry_ = true; // no desktop picker installed; ask in the panel
+    return;
+  }
+  if (!path.empty()) {
+    importFile(path);
+  }
+#endif
 }
 
 void RemeshUi::drawPanel()
@@ -234,6 +296,18 @@ void RemeshUi::drawPanel()
     app_->rescanAssets();
   }
   tip("Re-scan the assets dir for .obj files and refresh the asset list.");
+  if (showPathEntry_) {
+    ImGui::InputText("obj path", importPath_, sizeof(importPath_));
+    tip("No zenity or kdialog was found, so type the path of the .obj to import.");
+    if (ImGui::Button("Import path") && importPath_[0]) {
+      importFile(importPath_);
+      showPathEntry_ = false;
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel")) {
+      showPathEntry_ = false;
+    }
+  }
   ImGui::EndDisabled();
 
   // --- Meshy generation ---
