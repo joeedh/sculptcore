@@ -6,7 +6,8 @@ findings are folded in below; the last section records what changed. Phase 0a
 landed (b35ceac). Phase 0c found that M5 realizes every quarter-index cone with
 the opposite holonomy (see "Phase 0c result"). The user approved fixing it first;
 the fix is 5e9a63b, with its test follow-ups in the next commit (see "Rotation fix
-results"). Phase 0b is re-run on the fixed pipeline.
+results"). Phase 0b is re-run on the fixed pipeline (see "Phase 0b/0d on the fixed
+pipeline"), and Phase 1 landed default-off (see "Phase 1 result").
 
 ## Goal
 
@@ -353,6 +354,28 @@ Phase 1's smoke runs with the flag on (seed 1) match the predictions: fandisk
 (15000) capped rims 43 → 1, simple-closed (target 0.2) 16 → 2, a subdivided cube
 4 → 1, each with no triangles left.
 
+### Fold repair on the fixed pipeline (measurement only)
+
+The same gate and preset seeds with all three repair stages off
+(`--inj-iters 0 --seam-relax-iters 0 --local-untangle-iters 0`), paired per
+seed against the baseline above. Sums over seeds:
+
+| asset | runs | folds | capped rims | inverted faces | quantize s | total s |
+|---|---|---|---|---|---|---|
+| fox | 5 | 2142 → 2350 (+10%) | 2064 → 2056 (−0.4%) | 142 → 179 | 146 → 101 | 174 → 129 |
+| anime-girl | 5 | 2258 → 2593 (+15%) | 1342 → 1437 (+7%) | 35 → 48 | 1363 → 924 | 1489 → 1051 |
+| fox-messy | 3 | 341 → 385 (+13%) | 731 → 753 (+3%) | 35 → 31 | 65 → 46 | 277 → 198 |
+
+Every run still succeeds and stays `quantize_feasible`; fox seed 3 is
+unchanged because no repair stage engages on it. The answer matches the one
+measured on the flipped convention: repair removes 10–15% of folds and a fifth to a
+quarter of the inverted faces on fox and anime-girl (none on fox-messy), and
+moves capped rims by under 1% on fox and up to
+7% on anime-girl, for 30% of the run time. The off-arm ran alone; the
+baseline's seeds 2–5 overlapped Phase 1 builds and test runs, so the time
+column overstates the saving somewhat. Changing a stage's default stays the
+user's call in Phase 4, on the cone-locked pipeline.
+
 ## Phase 1: cone locks in the solver
 
 - `QuantizeParams::cone_lattice` (bool, default false until Phase 3).
@@ -421,6 +444,24 @@ this phase:
 
 Phase 1 is accepted when the corpus with the flag off is byte-identical to head,
 and the new tests pass.
+
+### Phase 1 result (2026-12-06)
+
+Landed in d558ce1 and 730d115, default off. With the flag off the extended
+corpus (seeds 1 and 2) is byte-identical to the rotation-fix outputs, and all 15
+remesh tests pass, including the new cone-lattice gates and the re-tightened
+TODO tests (run with the flag on). Deviations from the list above:
+
+- `feasible` holds locked cones to `integer_tol`, not 1e-5 (see Interactions).
+- The pillow fixture uses a curvature-free field; with curvature its field
+  carries 22 lock-set cones rather than only the four +2 corners.
+- typescript/ and the .pyi stubs are not regenerated, by the user's rule for
+  this work.
+- The Blender addon is not in this checkout, so whether it mirrors the struct
+  layout was not checked. The in-repo Python types reach `RemeshParams` through
+  the binding.
+- The script verb is documented in documentation/quad-remeshing.md with the
+  other remesh verbs (final step), not in documentation/debugApp.md.
 
 ## Phase 2: measure
 
