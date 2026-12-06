@@ -4,8 +4,8 @@ Status: pressure-tested on 2026-12-06 by three adversarial reviews (per-phase
 buildability, semantics and correctness, cross-cutting seams and gates). Their
 surviving findings are folded in below; the last section records what changed.
 Phase 0 is done and its gate failed: half-integer cones, not folds, cause the
-holes (see "Phase 0 results"). Phases 1–8 are on hold in favour of a cone-parity
-plan.
+holes (see "Phase 0 results"). Phases 1–8 are on hold in favour of the
+cone-lattice plan (documentation/plans/quad-cone-lattice-2026-12-06-1158.md).
 
 ## Goal
 

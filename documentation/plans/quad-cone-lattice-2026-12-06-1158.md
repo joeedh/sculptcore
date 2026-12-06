@@ -1,0 +1,429 @@
+# Plan: put every cone on the integer lattice in M5
+
+Status: pressure-tested on 2026-12-06 by three adversarial reviews (per-phase
+buildability, semantics and correctness, cross-cutting seams and gates). Their
+findings are folded in below; the last section records what changed. Waiting for
+the user's review before Phase 0 starts.
+
+## Goal
+
+Make M5 (source/remesh/quantize/) place every representable singularity at an
+integer point of its chart, so the extractor stops meeting cones at cell centres.
+Cones at half-integer points are the largest measured source of spurious cap rims
+in the quad remesher.
+
+## Why
+
+The dual-extraction plan's Phase 0 (documentation/plans/quad-dual-extraction-2026-12-05-2328.md,
+"Phase 0 results") measured where the extractor's holes come from. On fox and
+anime-girl (`target-quads 15000, pre-remesh 1`, seeds 1–5):
+
+- 89% of capped rims have a cone on a half-integer or mixed lattice point near
+  them, and 70% of those also have folded faces near them. Cones are dense (one
+  per six quads), so proximity attribution cannot separate the two causes.
+- Turning fold repair off adds 13% more folds and changes the rim count by under
+  1%, so folds do not drive the rim count.
+- About half of all ±1 cones sit on (Z + 1/2)². On fandisk, 40 cones sit there
+  and 40 rims are attributed to them. On rockerarm the counts are 44 and 38.
+- Cones on Z² leave fewer rims, but not none. On fox and anime-girl, 266 rims are
+  attributed to 6587 ±1 cones on Z² (4%). On fandisk the rate is 24%, on
+  rockerarm 20% and on simple-closed 50%.
+
+No code in source/remesh/quantize/ or source/remesh/param/ constrains cone
+positions.
+
+## How a cone's position is set today
+
+The cut graph is the cotree of a dual spanning forest (param/cut_graph.h), so
+every interior manifold vertex lies on the cut. A vertex's corners fall into one
+corner class per sector between its incident cut edges. Each cut edge is a side
+with one integer translation `t_e` (quantize/t_mesh.h). Crossing it maps one class
+to the next by a quarter-turn rotation plus a translation; in gauged coordinates
+the map is `x -> R(gb) (R(p - ga) x + t_e)`.
+
+Composing the crossings once around a vertex gives `x -> R^K x + T`. The walk
+returns to the class it started from, so the class value is a fixed point of that
+map, which the class formulation enforces without any explicit constraint.
+
+- At a regular vertex `K = 0` and `T = 0`. This is loop closure.
+- A cone with `K = 1` sits at `((T0 - T1)/2, (T0 + T1)/2)`, and a cone with
+  `K = -1` sits at `((T0 + T1)/2, (T1 - T0)/2)`. Both coordinates are integers
+  when `T0 + T1` is even and both are half-integers when it is odd.
+- At a cone with `K = 2`, the fixed point is `T/2`, which is on Z² only when both
+  components of `T` are even.
+- At a vertex with `K = 0` mod 4 and a nonzero index, `T = 0` and the integers do
+  not determine the position.
+
+A quarter turn maps `(a, b)` to `(-b, a)` and keeps the parity of `a + b`, so the
+parity of `T0 + T1` is the sum of the parities of `t.x + t.y` over the cone's
+incident sides.
+
+The greedy rounding locks sides in vertex-independent batches, each to the
+nearest integer (quantize_ilp_round.cc). The last unlocked side at a cone is free
+to take any value, because the cone's class is continuous, and rounding it to its
+nearest integer picks the parity of `T0 + T1` arbitrarily. That is why about half
+the ±1 cones land on (Z + 1/2)².
+
+## Constraints on the fix
+
+- On a closed component the seam constraints force the holonomy around all cones
+  to compose to the identity. That gives two linear relations among the cone
+  positions, `sum_i P_i (I - R^{K_i}) Q_i c_i = 0`, where `P_i` and `Q_i` are
+  quarter-turn frame changes. A model of the code's own formulation measured the
+  rank of the cone coordinates over seamless maps at `2n - 2` on a closed cube
+  (n = 8) and on a 182-cone icosphere. A torus loses the relations only when its
+  handle holonomies rotate. Cones are therefore not independent unknowns, and
+  rounding every cone to its nearest Z² point at once breaks the relations by an
+  integer vector: on the closed cube, 154 of 200 random seamless maps had no
+  integral solution.
+- The mod-2 shadow of the relation is a parity invariant. On a closed component
+  the number of ±1 cones on (Z + 1/2)² plus the number of `K = 2` cones at mixed
+  positions is even. Moving every cone to Z² respects it.
+- When all but one ±1 cone of a closed component sit on Z², the relation forces
+  the last one onto Z² as well, because the sum of the others lies in the even-sum
+  lattice and `(I - R)^{-1}` maps that lattice onto Z².
+- On components with a boundary, or with a non-manifold slit, the relations
+  vanish, but the rounding misfit then flows into the translation holonomy around
+  the boundary loops instead of disappearing. Locking all cones at once there
+  would put a dislocation of about `sqrt(n/3)` cells (about 25 cells on fox) at a
+  hole.
+- A global shift of every class by `(1/2, 1/2)` keeps every transition integral
+  and swaps Z² and (Z + 1/2)² for every cone. Only the relative coset is intrinsic.
+  The per-component pin holds one regular class at the origin (a 1e6 diagonal with
+  zero RHS), which is on Z², so locking to Z² does not fight it.
+
+## Design: batched cone locks before side rounding
+
+A new stage `lockCones()` runs between `untangleArap()` and `roundIntegers()`.
+It locks one class per cone to a point of Z² with the penalty a side lock uses,
+`lam_fix * ||x_c - k_c||²`, in batches with a re-solve between batches:
+
+- Each batch locks at most half of each component's remaining unlocked cones,
+  most confident first (smallest distance to the nearest Z² point), with ties
+  broken by vertex id.
+- On a closed component the last ±1 cone is never locked by rounding. Its position
+  is forced onto Z² once the others are locked, and the stage then locks it at that
+  forced position.
+- A closed component whose lock set has no ±1 cone can leave its last cone off Z².
+  The stage reports this as `cone_lock_unforced` and leaves that cone unlocked.
+
+The model measured this halving schedule on the 182-cone sphere. The lock misfit
+was 4e-14, the mean cone move 0.45 cells and the largest 1.3–1.6 cells. A single
+batch left a misfit of 1–2e-2 cells, a hundred times `integer_tol`. Locking all
+but one cone at once was exact, but the free cone jumped 1.8–7.8 cells, a jump
+that grows like `sqrt(n)`. Bommes et al. 2009 (MIQ) also round singularities
+greedily with re-solves.
+
+A cone lock adds only to the diagonal entries `(2c, 2c)` and `(2c+1, 2c+1)`. The
+Tikhonov shift already gives every diagonal a recorded slot, so the sparsity
+pattern does not change and WASM's analyze-once stays valid. The native updown
+path and the local Gauss-Seidel tier count and seed sides only, so each cone batch
+re-solves with `solveAll(true)`, a full refactor. That costs about `log2(n)`
+refactors (about 11 on fox at roughly 94 ms each, against 106 s of quantize time).
+Rank-2 updown columns per cone are a later optimization if the refactors show up
+in the timings.
+
+The lock set comes from the quantizer's own holonomy, not from `pole_index`:
+
+- Factor a per-vertex holonomy helper out of `loopClosureResidual` (t_mesh.cc).
+  It composes the period jumps around the vertex from `periodEC` and returns
+  "open" when the fan is not a closed cycle of interior edges.
+- Lock closed-fan vertices with `K = ±1`.
+- Lock closed-fan vertices with index −2 (valence 6).
+- Do not lock index +2 vertices (valence 2) by default, because the extractor has
+  no doublet handling. Phase 2 measures them both ways.
+- Do not lock `K = 0` mod 4 vertices, including the index +4 case a quad mesh
+  cannot realize.
+- Exclude open-fan vertices. The reviews found that every mixed ±1 cone on fox
+  and anime-girl is an open-fan vertex on a non-manifold edge. The quantizer
+  treats non-manifold edges as non-interior (no class union, no side), so one class
+  there does not constrain the others. The cross field still gives these vertices
+  a nonzero `pole_index`, because `nextFaceCorner` in cross_field.cc crosses
+  non-manifold edges through `radial_next`.
+
+The quantizer writes a per-vertex TEMP attribute `.remesh.v.cone_lock` (0 not a
+cone, 1 locked, 2 unlocked cone) so the extract census can classify by the
+quantizer's decision rather than by `pole_index`.
+
+Two alternatives were considered and rejected:
+
+- Parity-aware rounding of the last side at each cone. One side can be the last
+  unlocked side at two cones that need different parities, and the outcome
+  depends on lock order. It also does nothing for the global relation above.
+- A post-rounding repair that pairs off-lattice cones along cut-graph paths and
+  changes each path's translations by a unit vector. The rest of the map cannot
+  adapt to integers chosen this way, and it needs exact loop-closure bookkeeping
+  at every regular vertex on a path. It remains the fallback if Phase 2 shows the
+  batched locks distort the map.
+
+## Interactions
+
+- Tier-5 singularity cancellation (field/singularity_adjust.cc) runs in M3,
+  before the cut graph exists, and only changes which vertices are cones. Its
+  effect differs by seed: it cancels 481–722 pairs on fox seed 3 and anime-girl
+  seeds 2, 4 and 5, and none elsewhere. Every A/B below is therefore paired per
+  seed.
+- The cut graph needs no change. Every closed-fan cone is on the cut.
+- Tier-1b seam relaxation (quantize_ilp_untangle.cc) moves one side's integer by a
+  unit vector. Realized translations come from class values, so such a move breaks
+  loop closure at any regular interior endpoint and `maxResidual` already rejects
+  it. Today only sides whose two endpoints are both cones or open-fan vertices can
+  be accepted. Under cone locks a cone endpoint is no better than a regular one, so
+  Tier-1b restricts its candidates to sides with both endpoints open-fan, and
+  `maxResidual` includes the cone residual. Tier-1b currently spends 34–104 s on
+  fox and 230–467 s on anime-girl, solving 6.7k–21k probes.
+- Tier-3 fold-patch reparametrization pins seam-endpoint classes. Every interior
+  class touches the cut, so Tier-3 moves almost nothing on closed meshes today.
+  It needs no change.
+- DIRECT rounding locks every side at once. With cones locked, the sides at a cone
+  must compose to an even `T`, which independent rounding meets for roughly half
+  the cones, so DIRECT would almost always end infeasible. Cone locks therefore
+  apply to GREEDY only. Under `fast_quantize`, DIRECT runs without them and the
+  GREEDY fallback runs with them. A new report field `quantize_fallback` records
+  when the fallback ran.
+- The cap pass (quad_extract_caps.cc) centre-fans a rim at the nearest cone in
+  `singPos`. A cone on Z² becomes an output lattice vertex, and a rim through that
+  vertex would pick it and get a degenerate fan. Phase 1 drops from `singPos` every
+  cone that coincides with an output vertex.
+- Coincident locks are expected on dense meshes. Fox seed 1 has 2183 opposite-index
+  pairs within two hops for 2126 cones. Two cones locked to the same or adjacent
+  lattice points are counted (see Phase 1).
+- The extractor tests lattice points at 1e-4 on a float chart, the same as
+  `integer_tol`. `feasible` therefore requires `max_cone_residual <= 1e-5`.
+
+## Phase 0: preconditions
+
+0a. Lock-set helper and counters. Add the per-vertex holonomy helper and these
+counters, all with the cone-lattice flag off:
+
+- census: `cones_open` and a classification by `.remesh.v.cone_lock`;
+- `QuantizeStats`: `tier1b_accepts`, `tier3_movable` and `tier3_accepted`;
+- the stiffening pass's fold drop;
+- stage timers `tier1b_ms` and the existing `stiffen_ms`/`tier3_ms`.
+
+Outputs must stay byte-identical, checked on the corpus over two seeds as in the
+dual plan's 0c.
+
+0b. Baseline. Collect the gate metrics below with the flag off:
+
+- fox and anime-girl (`target-quads 15000, pre-remesh 1`), seeds 1–5;
+- fox under the messy-character preset, seeds 1–3;
+- fandisk, rockerarm and simple-closed over a five-point `target-quads` sweep.
+  These three (and fox-default) give byte-identical output across seeds, so
+  seeds do not sample them.
+
+Record the rims per locked-type cone on Z² for each asset.
+
+0c. Explain the Z²-cone rims on simple-closed. Four of its eight Z² cones leave
+a rim in a deterministic 0.8 s run. One candidate is a degenerate case in
+`clipGridLines` when a lattice point sits exactly on a mesh vertex. If the cause
+is an extractor bug, fix it in its own commit with a test before Phase 1, because
+every cone moved to Z² inherits it. Time-box this to one session; if it is not
+explained, record what was ruled out and carry the measured rate into 0d.
+
+0d. Predict each asset's rim reduction from the baseline. Take the rims attributed
+to half-integer cones, subtract them, and add back the half-integer cone count
+times the asset's measured Z² rim rate. On today's numbers this predicts about
+−52% on fandisk and rockerarm and about −12% on simple-closed. The fox and
+anime-girl prediction spans 27–89%, because attribution cannot separate folds
+from cones there. Phase 2's targets come from these predictions.
+
+## Phase 1: cone locks in the solver
+
+- `QuantizeParams::cone_lattice` (bool, default false until Phase 3).
+- `lockCones()`, declared between `untangleArap` and `roundIntegers` in
+  quantize_ilp_internal.h, whose comment says stages run in declaration order.
+- Add the cone terms to `assemble()` and `assembleValues()` in the same order
+  (the diagonal slots are replayed), and to `assembleBcur()` and `assembleRhs()`.
+  Do not fold them into `baseBu`/`baseBv`, which `rebuildBase` rewrites.
+- `writeResults()`: compute `max_cone_residual` and require it at most 1e-5 for
+  `feasible`.
+- Tier-1b: restrict candidates and extend `maxResidual` as in Interactions.
+- Cap pass: drop cones that coincide with an output vertex from `singPos`.
+- `QuantizeStats`: `cones_locked`, `cone_lock_batches`, `cone_lock_unforced`,
+  `cone_shift_sum` and `cone_shift_max` (distance in cells from the pre-lock
+  position to the target), `max_cone_residual`, `cone_lock_coincident` (cone
+  pairs within two hops locked to the same or an adjacent lattice point, compared
+  through the side transitions), and `lock_cones_ms`.
+- Report: `quantize_fallback`.
+- Wiring, following the fold-repair knobs from the dual plan's 0d:
+  - `RemeshParams::quant_cone_lattice`, set into `QuantizeParams` in remesh.cc;
+  - `--cone-lattice <0|1>` in remesh_cli and the corpus runner;
+  - the manifest params block (`fast_quantize` is its last entry, so mind the
+    comma) and the `run.quantize` block;
+  - `mergeComponentReport` (remesh_components.cc), which sums counts and takes the
+    max of the max fields; it also drops `field_dev_mean_deg` today, so fix that
+    by area-weighting;
+  - the debug app's CLI args, `get_params`/`set_params` and a checkbox, and the
+    `remesh_quantize` script verb (script_remesh.cc, documented in
+    documentation/debugApp.md);
+  - `BIND_STRUCT_MEMBER` in remesh/bindings.cc, then regenerate
+    typescript/sculptcore/remesh/RemeshParams.ts and
+    python/sculptcore/types/sculptcore_remesh.pyi. Both already lack the 0d
+    fold-repair fields.
+- Confirm in the Blender addon that it fills `RemeshParams` through the binding
+  rather than a ctypes layout mirror. `Mesh_quadRemesh` takes the struct as
+  `void*`, and fields have been inserted mid-struct.
+
+Tests, in tests/test_remesh_quantize.cc. First measure each fixture on head, so
+no assertion is vacuous.
+
+- A UV sphere and Simple.obj (loaded through obj_load.h and test_config.h)
+  quantized with `cone_lattice` on. Every locked cone's corners in `.remesh.c.uv`
+  are within 1e-4 of Z², `feasible`, `cones_locked > 0`, and
+  `max_loop_closure < 1e-6`. With the flag off, assert that the fixture has at
+  least one cone off Z².
+- A closed fixture with only `K = 2` cones (a pillow), to exercise
+  `cone_lock_unforced`.
+- Determinism: two runs with the flag on agree on every count and residual
+  (wall-clock fields excluded, as `testDeterminism` does).
+- DIRECT on the UV sphere: with the flag on it behaves exactly as with it off.
+
+In tests/test_remesh_extract.cc, add a radius-1 UV sphere at target 0.1 to
+`testQuadRemeshPipeline`. The existing comment there calls it an odd-cone-rim
+parity hole, but `cap_odd_holes` may now close it anyway. Gate on
+`extract_stats.holes_capped` through the `RemeshRunReport*` argument, as
+`testPerComponent` does, with the expected value taken from a run on head.
+
+Phase 1 is accepted when the corpus with the flag off is byte-identical to head,
+and the new tests pass.
+
+## Phase 2: measure
+
+Arms, paired per seed (or per `target-quads` point for the deterministic assets):
+
+1. flag off;
+2. flag on;
+3. flag off with `--seam-relax-iters 0`, the control that separates the Tier-1b
+   change from the cone locks;
+4. flag on with index +2 cones locked too;
+5. the messy-character preset on fox, flag off and on (it runs per component).
+
+Timing runs serially as the median of three runs. Concurrent runs on this
+4-core machine differed by up to 19% between byte-identical outputs.
+
+Gate (each threshold is a paired per-seed delta, aggregated over seeds):
+
+- Every locked cone is on Z²: `cones_half + cones_mixed = 0` over vertices with
+  `cone_lock = 1`. Unlocked off-lattice cones are reported by vertex id.
+- `holes_capped` drops by at least half of the 0d prediction on each asset.
+- Every run succeeds (no fold-gate rejection) and stays `quantize_feasible`.
+- None of these regress beyond the paired noise measured in 0b:
+  - `parametrization_folds` (compared with arm 3, not arm 1);
+  - `holes_open` and `holes_open_size`;
+  - odd residuals (`holes_capped_odd - odd_rims_paired`), which drive the retry
+    ladder's coarser-target rung;
+  - `output.tris`;
+  - `inverted_faces` and `degenerate_faces` (summed, since single runs swing by
+    ±50%);
+  - the low buckets of `min_angle_hist`, in place of `min_interior_angle`, which
+    is 0 on almost every run;
+  - `component_count` and Euler characteristic;
+  - quad count against the target;
+  - `max_adjacent_edge_ratio`;
+  - `regular_interior_frac` (paired noise up to 0.73 points);
+  - `field_dev_mean_deg` (paired noise up to 0.56°).
+  `boundary_dev_mean` uses −1 as a sentinel, so it is compared only where both
+  arms report a value.
+- `lock_cones_ms`, the refactor count and the back-solve count stay within the
+  serial timing budget: lock_cones under 10% of quantize time.
+
+If `holes_capped` misses its target, the census decides the branch. If rims at
+locked Z² cones dominate, return to 0c. If `cone_lock_coincident` correlates
+with the remaining rims, the next step is pair merging (singularity-merging.md
+altitude 2). If folds or field deviation regress, try a more conservative batch
+schedule (a quarter per batch), and then the post-rounding repair.
+
+Results go into a "Phase 2 results" section of this plan. The summarizer that
+reads the manifests is committed as tools/remesh_census.mjs, and the A/B corpus
+file goes in tests/corpus/.
+
+## Phase 3: default on
+
+Flip `cone_lattice` and `quant_cone_lattice` to default true once the gate
+passes. Presets start from `RemeshParams` defaults, so they pick the new default
+up. Update documentation/quad-remeshing.md: the pipeline description, the params
+table, the CLI flags and the manifest fields.
+
+## Phase 4: re-evaluate fold repair
+
+With cones on Z², run the Phase 0b set with each repair stage disabled in turn
+(`--inj-iters 0`, `--seam-relax-iters 0`, `--local-untangle-iters 0`) and with
+all three off, timed serially. Report per stage:
+
+- the 0a acceptance counters;
+- folds, `holes_capped`, `inverted_faces`;
+- the extractor's fold-gate rejections;
+- auto-retry escalations under the presets;
+- time.
+
+The 0a counters are expected to show Tier-1b and Tier-3 doing almost nothing on
+closed meshes. The fold-heavy corpus entries (raw-scan, thin-clothing,
+holed-face, multi-accessory) are placeholders without assets, so any default
+change must say it was not measured on them. Changing a stage's default is the
+user's decision, made on this table.
+
+## Risks and open questions
+
+- Batched locks move cones by up to about 1.6 cells, which can tilt field
+  alignment near them. `field_dev_mean_deg` is in the gate.
+- Cones closer than a cell can lock to the same or adjacent lattice points.
+  Lock order lowers this but does not remove it. `cone_lock_coincident` measures
+  it, and merging such pairs belongs to singularity-merging.md altitude 2 or 3.
+- Index +2 cones stay unlocked by default, so any rims they cause remain.
+- Choosing the coset by majority and shifting every class by `(1/2, 1/2)` would
+  shorten cone moves. It needs the pin's target moved to `(1/2, 1/2)` and the side
+  integers rewritten after the shift, so it is deferred unless Phase 2 shows
+  distortion.
+
+## Follow-ups (outside this plan)
+
+- Zero `pole_index` at vertices with a non-interior edge in cross_field.cc and
+  singularity_adjust.cc, so the census and the cap pass stop treating open-fan
+  vertices as cones. On anime-girl these vertices also produce |index| values of
+  5 to 18. pole_index and the quantizer's holonomy also disagree for four
+  closed-fan |index| = 2 vertices on fox seed 1, which is likely a float/double
+  tie at ±π/4 between the field and seamless_internal.cc.
+- The shipped corpus anime-girl entry (`target 0.05, pre-remesh 1,
+  pre-remesh-target 0.05`) yields 59 quads, on the base branch as well. Find out
+  whether `target` is misread against the model's scale or the pre-remesh
+  collapses the mesh, then fix the entry or the pipeline.
+- The dual-extraction plan stays on hold. Revisit its Phase 8 hybrid only if fold
+  rims become the largest class after this plan lands.
+- QGP-style quantization (singularity-merging.md altitude 3) would place cones on
+  the lattice structurally and also merge sub-resolution pairs.
+
+## Final step
+
+Remove every `CLAUDENOTE:` comment added during the work. Run `node make.mjs
+lint`, regenerate the TypeScript and Python binding stubs, and update
+documentation/quad-remeshing.md and this plan's status.
+
+## Pressure test record (2026-12-06)
+
+Three reviews, one lens each, against quad-remesh-split at 41d3b5c. The findings
+that changed the plan:
+
+- One batch of cone locks is over-constrained: the cone positions of a closed
+  component satisfy two linear relations (found by the buildability and semantics
+  reviews; measured on a code-faithful model). The design now locks in halving
+  batches with re-solves and lets the last cone be forced.
+- The mixed ±1 cones are open-fan vertices on non-manifold edges. Phase 0a is no
+  longer an open question, and the lock set excludes open fans.
+- The flat 70% hole target was unreachable on three of five assets, because
+  cones on Z² still leave rims there at 20–50%. Phase 0c now investigates those
+  rims, and Phase 2 targets come from per-asset predictions.
+- Tier-1b already accepts almost nothing on closed meshes and would accept
+  nothing under cone locks, while it costs up to 467 s. Its candidates are now
+  restricted, and Phase 2 has a control arm.
+- DIRECT would almost always end infeasible with cone locks, so they apply to
+  GREEDY only, and the fallback is reported.
+- The gate gained the metrics that would show a regression (holes_open, odd
+  residuals, triangles, inverted and degenerate faces, components, edge ratio),
+  dropped `min_interior_angle`, and pairs every comparison per seed. Timing runs
+  serially.
+- The cap pass would fan degenerately at a cone that is now a lattice vertex.
+- Wiring gained `mergeComponentReport`, the script verb, the stub regeneration
+  and an addon layout check. Several tests were vacuous and now measure their
+  fixture on head first.
+- The pin holds its class at the origin, not at its M4 position.

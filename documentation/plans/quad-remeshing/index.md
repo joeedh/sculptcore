@@ -30,4 +30,8 @@ files. The shipped implementation is described in
 
 - [../miq.md](../miq.md): MIQ rounding and quantizer performance work.
 - [../quad-dual-extraction-2026-12-05-2328.md](../quad-dual-extraction-2026-12-05-2328.md):
-  dual-segmentation quad extraction (draft).
+  dual-segmentation quad extraction. On hold: its Phase 0 found that
+  half-integer cones, not folds, cause the extractor's holes, so the cone-lattice
+  plan comes first.
+- [../quad-cone-lattice-2026-12-06-1158.md](../quad-cone-lattice-2026-12-06-1158.md):
+  locks every cone to the integer lattice in M5 quantization.
