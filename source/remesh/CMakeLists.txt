@@ -51,6 +51,7 @@ set(SRC
   quantize/quantize_ilp_geom.cc
   quantize/quantize_ilp_round.cc
   quantize/quantize_ilp_untangle.cc
+  quantize/quantize_ilp_cones.cc
   extract/quad_extract_internal.h
   extract/quad_extract.cc
   extract/quad_extract_lattice.cc

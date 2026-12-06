@@ -53,6 +53,17 @@ QuantGraph buildQuantGraph(mesh::Mesh &m,
                            const litestl::util::Vector<int> &gauge,
                            const litestl::util::Vector<int> &periodEC);
 
+/* Composes the transitions once around the vertex of corner `cstart`, walking its
+ * fan. Returns false when the fan is open (a boundary or non-manifold edge, or a
+ * runaway walk). Otherwise sets K to the rotation in quarter turns (0..3) and T to
+ * the composed translation of the snapped integers in `g` (zero when g is null). */
+bool vertexHolonomy(mesh::Mesh &m,
+                    int cstart,
+                    const litestl::util::Vector<int> &periodEC,
+                    const QuantGraph *g,
+                    int &K,
+                    litestl::math::float2 &T);
+
 /* Max over interior (non-singular) vertices of the one-ring loop-closure
  * residual: compose the integer transitions (rotation by 90*period + integer
  * translation g.t_int) around each vertex; a valid integer-grid map returns to

@@ -408,6 +408,7 @@ QuantizeStats computeQuantization(Mesh &m, const QuantizeParams &params)
   stats.num_cut_edges = S;
 
   QuantizeSolver q(m, params, stats, sys, g, t_total, t_prog);
+  q.classifyCones();
   q.solveSeamless();
   q.untangleArap();
   q.roundIntegers();

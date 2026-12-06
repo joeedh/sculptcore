@@ -75,6 +75,9 @@ struct ExtractStats {
   int cones_hi_z2 = 0;
   int cones_hi_half = 0;
   int cones_hi_mixed = 0;
+  // Cones in the quantizer's lock set (.remesh.v.cone_lock 1 or 2), on Z^2 or not:
+  int cones_lock_z2 = 0;
+  int cones_lock_off = 0;
   // Work faces clipGridLines emitted nothing for, by cause:
   int skip_fold = 0;       // negative chart area
   int skip_degenerate = 0; // |chart area| <= 1e-9

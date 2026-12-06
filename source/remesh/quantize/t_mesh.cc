@@ -91,6 +91,46 @@ QuantGraph buildQuantGraph(Mesh &m,
   return g;
 }
 
+bool vertexHolonomy(Mesh &m,
+                    int cstart,
+                    const Vector<int> &periodEC,
+                    const QuantGraph *g,
+                    int &K,
+                    float2 &T)
+{
+  int Racc = 0;
+  float2 Tacc(0.0f, 0.0f);
+  int c = cstart;
+  int guard = 0;
+  do {
+    int e = m.c.e[c];
+    int fa, fb;
+    if (!interiorEdge(m, e, fa, fb)) {
+      return false; // boundary or non-manifold edge: no closed one-ring
+    }
+    int p = periodEC[e];
+    int side = g ? g->sideOfEdge[e] : -1;
+    float2 t = (side >= 0) ? g->t_int[side] : float2(0.0f, 0.0f);
+    int fc = m.l.f[m.c.l[c]];
+    if (fc == fa) { // forward fa->fb: X_fb = R(p)X_fa + t
+      Tacc = rot90(p, Tacc);
+      Tacc = float2(Tacc[0] + t[0], Tacc[1] + t[1]);
+      Racc += p;
+    } else { // inverse fb->fa: X_fa = R(-p)(X_fb - t)
+      Tacc = float2(Tacc[0] - t[0], Tacc[1] - t[1]);
+      Tacc = rot90(-p, Tacc);
+      Racc -= p;
+    }
+    c = m.c.next[m.c.radial_next[c]]; // next corner around v
+    if (++guard > 4096) {
+      return false;
+    }
+  } while (c != cstart);
+  K = ((Racc % 4) + 4) % 4;
+  T = Tacc;
+  return true;
+}
+
 double loopClosureResidual(Mesh &m, const QuantGraph &g, const Vector<int> &periodEC)
 {
   // One corner per vertex, so we can start each one-ring walk somewhere valid.
@@ -114,43 +154,12 @@ double loopClosureResidual(Mesh &m, const QuantGraph &g, const Vector<int> &peri
     if (cstart < 0) {
       continue;
     }
-    int Racc = 0;
-    float2 Tacc(0.0f, 0.0f);
-    int c = cstart;
-    bool ok = true;
-    int guard = 0;
-    do {
-      int e = m.c.e[c];
-      int fa, fb;
-      if (!interiorEdge(m, e, fa, fb)) {
-        ok = false; // boundary vertex: no closed one-ring
-        break;
-      }
-      int p = periodEC[e];
-      int side = g.sideOfEdge[e];
-      float2 t = (side >= 0) ? g.t_int[side] : float2(0.0f, 0.0f);
-      int fc = m.l.f[m.c.l[c]];
-      if (fc == fa) { // forward fa->fb: X_fb = R(p)X_fa + t
-        Tacc = rot90(p, Tacc);
-        Tacc = float2(Tacc[0] + t[0], Tacc[1] + t[1]);
-        Racc += p;
-      } else { // inverse fb->fa: X_fa = R(-p)(X_fb - t)
-        Tacc = float2(Tacc[0] - t[0], Tacc[1] - t[1]);
-        Tacc = rot90(-p, Tacc);
-        Racc -= p;
-      }
-      c = m.c.next[m.c.radial_next[c]]; // next corner around v
-      if (++guard > 4096) {
-        ok = false;
-        break;
-      }
-    } while (c != cstart);
-
-    if (!ok || (((Racc % 4) + 4) % 4) != 0) {
+    int K;
+    float2 T;
+    if (!vertexHolonomy(m, cstart, periodEC, &g, K, T) || K != 0) {
       continue; // boundary, degenerate, or singular vertex
     }
-    double res =
-        std::sqrt(double(Tacc[0]) * double(Tacc[0]) + double(Tacc[1]) * double(Tacc[1]));
+    double res = std::sqrt(double(T[0]) * double(T[0]) + double(T[1]) * double(T[1]));
     maxres = std::fmax(maxres, res);
   }
   return maxres;

@@ -147,6 +147,17 @@ struct QuantizeStats {
   int simp_refreshes = 0; // supernodal->simplicial factor clones (native only)
   int back_solves = 0;    // RHS solves against the factor (a probe batch = 1)
   int tier1b_probes = 0;  // Tier-1b +/-1 trial solves (settles excluded)
+  // Fold-repair effect (plans/quad-cone-lattice, Phase 0a):
+  int tier1b_accepts = 0;    // Tier-1b moves kept
+  int stiffen_fold_drop = 0; // folds removed by the injectivity stiffening
+  int tier3_movable = 0;     // classes Tier-3 was free to move
+  int tier3_accepted = 0;    // Tier-3 patch solves kept (they strictly cut folds)
+  int tier3_fold_drop = 0;   // folds removed by an accepted Tier-3 patch solve
+  // Cone lock set (plans/quad-cone-lattice). Closed-fan cones with K = +-1 or
+  // index -2 form the lock set; the rest are counted by why they are left out.
+  int cones_lockset = 0;  // cones in the lock set
+  int cones_open = 0;     // pole_index != 0 on an open (boundary/non-manifold) fan
+  int cones_outside = 0;  // closed-fan cones outside the lock set (+2, K = 0)
   // Local-GS tier (Q1): the Q5 decision data. touched = distinct components a
   // single attempt visited (how far the lock's influence spread); visits/touched
   // is the mean revisit factor (GS convergence rate vs the 1e6 seam coupling).

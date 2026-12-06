@@ -117,6 +117,15 @@ inline double msSince(Clock::time_point t0)
   return std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
 }
 
+/** A vertex's role in the cone lock, as written to .remesh.v.cone_lock. */
+enum ConeLock : short {
+  CONE_NONE = 0,     // regular vertex
+  CONE_LOCKED = 1,   // lock-set cone pinned to Z²
+  CONE_UNLOCKED = 2, // lock-set cone left free (cone_lattice off, or unforced)
+  CONE_OUTSIDE = 3,  // closed-fan cone outside the lock set (index +2, K = 0)
+  CONE_OPEN = 4,     // pole_index != 0 on an open (boundary/non-manifold) fan
+};
+
 /** Holds the state shared by the computeQuantization stages. computeQuantization
  * constructs one per call and runs the stage members in the order they are
  * declared below. */
@@ -129,6 +138,9 @@ struct QuantizeSolver {
                  Clock::time_point t_total_,
                  Clock::time_point t_prog_);
 
+  /** Finds the cone lock set from the quantizer's own holonomy and writes each
+   * vertex's ConeLock state to .remesh.v.cone_lock. */
+  void classifyCones();
   /** Runs the initial seamless solve and the Tier-5 seamless fold diagnostic. */
   void solveSeamless();
   /** Runs the ARAP untangle continuation when the seamless map folds too much. */
@@ -306,6 +318,10 @@ struct QuantizeSolver {
 
   // Sides locked to an integer (g.t_int[s]) so far.
   Vector<char> fixed;
+
+  // Cone lock set, filled by classifyCones: the vertex and the class whose value
+  // is pinned (the cone's corner in its lowest-index face).
+  Vector<int> coneVert, coneCls;
 
   // Frozen face list for the chunked parallel sweeps below. Topology is frozen
   // for the whole call and chunk boundaries are a pure function of (count,

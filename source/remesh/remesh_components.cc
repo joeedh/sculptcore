@@ -307,6 +307,14 @@ void mergeComponentReport(RemeshRunReport &dst, const RemeshRunReport &src, bool
     dq.simp_refreshes += sq.simp_refreshes;
     dq.back_solves += sq.back_solves;
     dq.tier1b_probes += sq.tier1b_probes;
+    dq.tier1b_accepts += sq.tier1b_accepts;
+    dq.stiffen_fold_drop += sq.stiffen_fold_drop;
+    dq.tier3_movable += sq.tier3_movable;
+    dq.tier3_accepted += sq.tier3_accepted;
+    dq.tier3_fold_drop += sq.tier3_fold_drop;
+    dq.cones_lockset += sq.cones_lockset;
+    dq.cones_open += sq.cones_open;
+    dq.cones_outside += sq.cones_outside;
     dq.gs_rounds += sq.gs_rounds;
     dq.gs_converged += sq.gs_converged;
     dq.gs_visits += sq.gs_visits;
@@ -357,6 +365,8 @@ void mergeComponentReport(RemeshRunReport &dst, const RemeshRunReport &src, bool
     de.cones_hi_z2 += se.cones_hi_z2;
     de.cones_hi_half += se.cones_hi_half;
     de.cones_hi_mixed += se.cones_hi_mixed;
+    de.cones_lock_z2 += se.cones_lock_z2;
+    de.cones_lock_off += se.cones_lock_off;
     de.skip_fold += se.skip_fold;
     de.skip_degenerate += se.skip_degenerate;
     de.skip_span += se.skip_span;

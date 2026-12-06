@@ -272,6 +272,14 @@ bool writeManifest(const char *path,
   std::fprintf(f, "      \"simp_refreshes\": %d,\n", qz.simp_refreshes);
   std::fprintf(f, "      \"back_solves\": %d,\n", qz.back_solves);
   std::fprintf(f, "      \"tier1b_probes\": %d,\n", qz.tier1b_probes);
+  std::fprintf(f, "      \"tier1b_accepts\": %d,\n", qz.tier1b_accepts);
+  std::fprintf(f, "      \"stiffen_fold_drop\": %d,\n", qz.stiffen_fold_drop);
+  std::fprintf(f, "      \"tier3_movable\": %d,\n", qz.tier3_movable);
+  std::fprintf(f, "      \"tier3_accepted\": %d,\n", qz.tier3_accepted);
+  std::fprintf(f, "      \"tier3_fold_drop\": %d,\n", qz.tier3_fold_drop);
+  std::fprintf(f, "      \"cones_lockset\": %d,\n", qz.cones_lockset);
+  std::fprintf(f, "      \"cones_open\": %d,\n", qz.cones_open);
+  std::fprintf(f, "      \"cones_outside\": %d,\n", qz.cones_outside);
   std::fprintf(f, "      \"gs_rounds\": %d,\n", qz.gs_rounds);
   std::fprintf(f, "      \"gs_converged\": %d,\n", qz.gs_converged);
   std::fprintf(f, "      \"gs_visits\": %d,\n", qz.gs_visits);
@@ -319,6 +327,8 @@ bool writeManifest(const char *path,
   std::fprintf(f, "      \"cones_hi_z2\": %d,\n", ex.cones_hi_z2);
   std::fprintf(f, "      \"cones_hi_half\": %d,\n", ex.cones_hi_half);
   std::fprintf(f, "      \"cones_hi_mixed\": %d,\n", ex.cones_hi_mixed);
+  std::fprintf(f, "      \"cones_lock_z2\": %d,\n", ex.cones_lock_z2);
+  std::fprintf(f, "      \"cones_lock_off\": %d,\n", ex.cones_lock_off);
   std::fprintf(f, "      \"skip_fold\": %d,\n", ex.skip_fold);
   std::fprintf(f, "      \"skip_degenerate\": %d,\n", ex.skip_degenerate);
   std::fprintf(f, "      \"skip_span\": %d,\n", ex.skip_span);

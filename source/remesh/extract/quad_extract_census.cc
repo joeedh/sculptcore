@@ -106,6 +106,11 @@ void censusCones(QuadExtractCtx &ctx)
     return;
   BuiltinAttr<short, ".remesh.v.pole_index"> pole;
   pole.ensure(m.v.attrs);
+  const bool hasLock =
+      m.v.attrs.has(mesh::AttrType::SHORT, litestl::util::string(".remesh.v.cone_lock"));
+  BuiltinAttr<short, ".remesh.v.cone_lock", mesh::AttrFlag::TEMP> lock;
+  if (hasLock)
+    lock.ensure(m.v.attrs);
   // The class survives the chart transitions (a quarter rotation plus an integer
   // shift), so the first corner reached decides it.
   for (int f : m.f) {
@@ -123,6 +128,8 @@ void censusCones(QuadExtractCtx &ctx)
         (k == 0 ? stats.cones_z2 : k == 1 ? stats.cones_half : stats.cones_mixed)++;
       else
         (k == 0 ? stats.cones_hi_z2 : k == 1 ? stats.cones_hi_half : stats.cones_hi_mixed)++;
+      if (hasLock && (lock[v] == 1 || lock[v] == 2))
+        (k == 0 ? stats.cones_lock_z2 : stats.cones_lock_off)++;
     }
   }
 }

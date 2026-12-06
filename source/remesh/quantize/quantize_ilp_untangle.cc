@@ -165,6 +165,7 @@ void QuantizeSolver::relaxSeamIntegers()
           }
         }
         if (bestM >= 0) {
+          stats.tier1b_accepts++;
           g.t_int[s] = base_k + moves[bestM];
           x = probeB.col(bestM); // == the settle solve: same factor, same RHS
           curFold = bestFold;
@@ -202,6 +203,7 @@ void QuantizeSolver::stiffenInjectivity()
   if (all_solved && inj_iters > 0) {
     Eigen::VectorXd bestX = x;
     int bestFold = countFoldsJ();
+    const int stiffenFold0 = bestFold;
     Vector<char> vmark;
     vmark.resize(int(m.v.capacity()));
     Vector<int> foldedFaces;
@@ -266,6 +268,7 @@ void QuantizeSolver::stiffenInjectivity()
       }
     }
     x = bestX;
+    stats.stiffen_fold_drop = stiffenFold0 - bestFold;
   }
   stats.stiffen_ms = msSince(t_phase);
 }
@@ -380,6 +383,7 @@ void QuantizeSolver::reparamFoldPatches()
           nmov++;
         }
       }
+      stats.tier3_movable = nmov;
       if (nmov > 0) {
         // 4. Fan-triangulate the patch faces into class-space triangles. `sgn` is
         //    the reference (material) orientation, so sgn*uvArea has the same sign
@@ -525,6 +529,9 @@ void QuantizeSolver::reparamFoldPatches()
         int fold1 = countFoldsJ();
         if (fold1 >= fold0) {
           x = xsave;
+        } else {
+          stats.tier3_accepted++;
+          stats.tier3_fold_drop = fold0 - fold1;
         }
       }
     }
