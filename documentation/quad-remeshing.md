@@ -16,7 +16,7 @@ the host keeps it for undo.
 This is a *global, one-shot* operation, not a per-dab brush — it borrows
 dyntopo's module packaging, never its local/incremental use-case. The full design
 rationale, literature references, and milestone history live in
-[plans/quad-remeshing.md](plans/quad-remeshing.md); this document describes the
+[plans/quad-remeshing/index.md](plans/quad-remeshing/index.md); this document describes the
 shipped implementation and how to drive it.
 
 ---
@@ -410,7 +410,7 @@ time), `duration_ms`, and the blocks:
 - `validation` — `manifold`(+`manifold_error`), `euler`, `consistent_winding`,
   `non_manifold_edges`, `boundary_edges`, `degenerate_faces`, `inverted_faces`,
   `all_quad`, `irregular_interior_verts`, plus the **Tier-0 quality metrics**
-  (`plans/quad-remeshing-filtering.md`): `interior_vert_count`,
+  ([plans/quad-remeshing/filtering-tiers-0-4.md](plans/quad-remeshing/filtering-tiers-0-4.md)): `interior_vert_count`,
   `regular_interior_frac`, `component_count`, `boundary_loop_count`,
   `max_component_irregular`, `max_adjacent_area_ratio`, `max_adjacent_edge_ratio`,
   `min_interior_angle`, `min_angle_hist` (9 bins), `parametrization_folds`, then
@@ -546,4 +546,4 @@ prints the key. Never commit, echo, or log the key.
   stdout-streaming callback, the app/N-API path passes none.
 - The WASM main-thread stack must be enlarged (`-sSTACK_SIZE`); the Eigen-heavy
   pipeline overflows the 64 KB default **silently**. Native is immune. See
-  [plans/quad-remeshing.md](plans/quad-remeshing.md) for the full account.
+  [plans/quad-remeshing/index.md](plans/quad-remeshing/index.md) for the full account.

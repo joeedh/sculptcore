@@ -11,7 +11,7 @@ field quad remesher**, and this paper is almost exactly the missing middle
 stage of that architecture (field → layout → **optimize embedding** →
 per-patch integer-grid map → extract). Read alongside the shipped pipeline
 ([../quad-remeshing.md](../quad-remeshing.md)) and the filtering ladder
-([../plans/quad-remeshing-filtering.md](../plans/quad-remeshing-filtering.md)).
+([../plans/quad-remeshing/filtering-overview.md](../plans/quad-remeshing/filtering-overview.md)).
 
 ---
 
@@ -193,7 +193,7 @@ Path to practicality (all standard, none done in the paper):
 ## Plan integration (decided 2026-06)
 
 Decisions folded into
-[../plans/quad-remeshing-filtering.md](../plans/quad-remeshing-filtering.md)
+[../plans/quad-remeshing/filtering-overview.md](../plans/quad-remeshing/filtering-overview.md)
 after reviewing these notes (quotes verified against the PDF):
 
 - **The separate `--solve` decimation stage is removed; the Tier 9 pre-remesher
