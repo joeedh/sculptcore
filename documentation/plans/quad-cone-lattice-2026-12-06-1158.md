@@ -2,8 +2,10 @@
 
 Status: pressure-tested on 2026-12-06 by three adversarial reviews (per-phase
 buildability, semantics and correctness, cross-cutting seams and gates). Their
-findings are folded in below; the last section records what changed. Waiting for
-the user's review before Phase 0 starts.
+findings are folded in below; the last section records what changed. Phase 0a
+landed (b35ceac). Phase 0c found that M5 realizes every quarter-index cone with
+the opposite holonomy (see "Phase 0c result"), so work is stopped before 0b
+pending the user's decision.
 
 ## Goal
 
@@ -227,6 +229,55 @@ times the asset's measured Z² rim rate. On today's numbers this predicts about
 −52% on fandisk and rockerarm and about −12% on simple-closed. The fox and
 anime-girl prediction spans 27–89%, because attribution cannot separate folds
 from cones there. Phase 2's targets come from these predictions.
+
+## Phase 0c result (2026-12-06)
+
+The Z²-cone rims on simple-closed come from M5, not the extractor. M5 realizes
+every index ±1 cone with the opposite rotation to the cross field.
+
+Measurement. A cone's realized angle is the sum of its corner angles in the
+extractor's chart, which per-face gauges cannot change. Geometry requires
+360° − 90°·pole (270° for +1, 450° for −1). The shipped pipeline gives
+360° + 90°·pole modulo 360 for every ±1 cone: 8 of 8 on a subdivided cube, 20 of
+20 on simple-closed and 50 of 50 on fandisk. A +1 cone realized at 90° extracts as
+a valence-1 node (one arc) and leaves a rim. That is the Z² cone at v563 on
+simple-closed, which owns two rims with no skipped face near either. M4 alone
+(computeSeamlessParam, alignment only, no seam constraint) realizes the cube's
+corners at 270°, so the flip enters with M5's seam operator.
+
+Cause. `QuantizeSolver` builds the cut-edge transition as
+`Aop = rotM(period - ga)`, `Bop = rotM(-gb)`, i.e. un-gauged `uv_b = R(+p)·uv_a`
+with un-gauging `R(-g)`. The field's frame transport gives `uv_b = R(-p)·uv_a`
+with un-gauging `R(+g)`. computeSeamlessParam's diagnostic `.remesh.e.translation`
+and `.remesh.c.uv` use the same reversed convention. They are not on the pipeline
+path.
+
+Experiment. Reversing every rotation in the quantizer (`Aop = rotM(ga - period)`,
+`Bop = rotM(gb)`) and nothing else, seed 1:
+
+| asset | arm | quads | irregular | folds | min angle | area ratio | capped rims | quantize ms |
+|---|---|---|---|---|---|---|---|---|
+| cube (3000) | shipped | 1561 | 75 | 11 | 0.039 | 212 | 13 | 97 |
+| cube (3000) | reversed | 3614 | 8 | 0 | 0.838 | 2.2 | 4 | 43 |
+| simple-closed | shipped | 7312 | 224 | 63 | 0.008 | 37.7 | 16 | 776 |
+| simple-closed | reversed | 9840 | 52 | 3 | 0.329 | 4.6 | 16 | 307 |
+| fandisk (15000) | shipped | 11240 | 424 | 90 | 0 | 380 | 58 | 4641 |
+| fandisk (15000) | reversed | 17200 | 178 | 1 | 0.449 | 5.8 | 43 | 3682 |
+
+With the reversal, all cube cones and 81 of 82 fandisk cones realize the geometric
+angle. The cube output is all-quad with exactly its 8 corners irregular.
+
+What this changes in the plan. By Gauss-Bonnet the realized cone defects plus
+360° per folded face sum to 720° on a sphere, so a flipped holonomy forces folds
+that no injectivity repair can remove. The fold-repair cost (69–77% of fox's
+time), the Phase 4 question, and the fold/cone attribution behind 0b and 0d were
+all measured on the flipped convention. Half-integer cones still leave rims after
+the reversal (4 on the cube, 42 half cones on fandisk), so the cone-lattice design
+remains relevant. Its baseline must be re-taken on the corrected convention.
+
+Fixing the convention also needs the other users of the rotation sense made to
+agree: `vertexHolonomy`/`loopClosureResidual`, Tier-1b, the cone lock set's
+forced positions, and the M4 diagnostics. The experiment touched only Aop and Bop.
 
 ## Phase 1: cone locks in the solver
 
