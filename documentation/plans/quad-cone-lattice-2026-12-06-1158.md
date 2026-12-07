@@ -670,12 +670,36 @@ user's decision, made on this table.
 
 ## Follow-ups (outside this plan)
 
-- Zero `pole_index` at vertices with a non-interior edge in cross_field.cc and
-  singularity_adjust.cc, so the census and the cap pass stop treating open-fan
-  vertices as cones. On anime-girl these vertices also produce |index| values of
-  5 to 18. pole_index and the quantizer's holonomy also disagree for four
-  closed-fan |index| = 2 vertices on fox seed 1, which is likely a float/double
-  tie at ±π/4 between the field and seamless_internal.cc.
+- The pole-index fan walk now stops at open, non-manifold and misoriented
+  edges (§ Tier-5 rollback fix), which zeroes the index at vertices next to one
+  and removed the |index| 5 to 18 values on anime-girl. Still open: pole_index
+  and the quantizer's holonomy disagree for four closed-fan |index| = 2 vertices
+  on fox seed 1, which is likely a float/double tie at ±π/4 between the field and
+  seamless_internal.cc.
+- `interiorEdge` in the param and quantize code checks only for exactly two
+  radial faces, not orientation. At a misoriented edge, seamless_internal.cc
+  would join the corner classes of two different vertices. Neither fox nor
+  anime-girl has a misoriented edge after welding (they have 13 and 1125
+  non-manifold edges, which are already treated as open), so it is latent.
+  Treat misoriented edges as open there too.
+- libigl MIQ splits a seam branch only at cones and at seam-degree changes, so
+  it carries one translation across a boundary vertex where the transition
+  changes (6 broken seam edges on fox in the reference runs). Our sides are per
+  cut edge, each with its own translation from its own corner classes, so this
+  cannot occur here.
+- Extractor: libQEx leaves no hole at a half-integer cone. It emits exactly one
+  non-quad face per cone (a triangle or a pentagon), and collapses close cones
+  that round onto one lattice point into regular quads (fox 156 pairs). With
+  cone rounding off it produced zero holes on the shifted cube, Simple,
+  fandisk and rockerarm. Our extractor leaving a rim there is a gap separate from
+  parity, and it may explain the rims left at cones already on Z². The
+  merging addendum weighs it against locking for the residual clusters.
+- Cone count: the libigl MIQ + libQEx reference runs at about 15k quads have 30
+  cones and 30 irregular vertices on fandisk and 40 and 38 on rockerarm, with no
+  folds or holes. Our pipeline has about 82 cones and 178 irregular vertices on
+  fandisk, and 84 cones and 168 irregular on rockerarm. The larger quality gap is in the field
+  or feature handling, not in quantization. quadwild-bimdf has 34 irregular on
+  fandisk and 114 on rockerarm.
 - The shipped corpus anime-girl entry (`target 0.05, pre-remesh 1,
   pre-remesh-target 0.05`) yields 59 quads on the flipped convention and 312
   after the rotation fix, still far under its scale. Find out whether `target`
