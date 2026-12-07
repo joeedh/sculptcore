@@ -142,7 +142,8 @@ struct RemeshRunReport {
     const char *escalation = "initial"; // stable tag: which rung set the knobs
     bool from_original = true;
     bool success = false;
-    std::string failure_reason; // empty on success
+    bool quantize_feasible = false; // the run's quantize_feasible
+    std::string failure_reason;     // empty on success
     int parametrization_folds = 0;
     int num_singularities = 0; // post-cancel when singularity_cancel ran
     int inverted_faces = 0;    // from output validation (0 when no output)

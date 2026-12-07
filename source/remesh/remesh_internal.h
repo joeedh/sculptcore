@@ -5,6 +5,7 @@
  * public remesh API; include remesh/remesh.h for that. */
 
 #include "remesh/remesh.h"
+#include "remesh/remesh_report.h"
 
 #include "litestl/util/vector.h"
 
@@ -47,5 +48,12 @@ void decimateForSolve(mesh::Mesh &m, float L, uint32_t seed);
 /** Returns the edge length that yields about @p target_quads faces over @p m.
  * Defined in remesh_sizing.cc. */
 float countDerivedLength(mesh::Mesh &m, int target_quads, bool use_density);
+
+/** Returns true when retry attempt @p a should replace @p b as the winner.
+ * Compares lexicographically: success, then a feasible quantization, then fewer
+ * pre-extraction folds, fewer inverted output faces and fewer singularities.
+ * Strict, so the first of two equal attempts wins. Defined in remesh.cc. */
+bool retryBetter(const RemeshRunReport::RetryAttempt &a,
+                 const RemeshRunReport::RetryAttempt &b);
 
 } // namespace sculptcore::remesh::detail

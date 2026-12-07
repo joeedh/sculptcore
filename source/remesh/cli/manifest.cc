@@ -365,6 +365,7 @@ bool writeManifest(const char *path,
     const remesh::RemeshRunReport::RetryAttempt &a = rep.attempts[i];
     std::fprintf(f,
                  "%s\n        {\"escalation\": \"%s\", \"success\": %s, "
+                 "\"quantize_feasible\": %s, "
                  "\"failure_reason\": \"%s\", \"folds\": %d, "
                  "\"singularities\": %d, \"inverted\": %d, "
                  "\"odd_residuals\": %d, \"edge_ratio\": %.9g, "
@@ -375,6 +376,7 @@ bool writeManifest(const char *path,
                  i ? "," : "",
                  a.escalation,
                  jb(a.success),
+                 jb(a.quantize_feasible),
                  jstr(a.failure_reason).c_str(),
                  a.parametrization_folds,
                  a.num_singularities,

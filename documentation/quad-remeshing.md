@@ -205,7 +205,7 @@ Robustness (Tier 8):
 
 | field | default | meaning |
 |-------|---------|---------|
-| `auto_retry`          | `false` | metric-driven retry: re-run from the **original** input with one knob escalated per attempt, keep the best result; the full attempt trail lands in `RemeshRunReport` / the manifest |
+| `auto_retry`          | `false` | metric-driven retry: re-run from the **original** input with one knob escalated per attempt, keep the best result (an infeasible quantization ranks behind every feasible one); the full attempt trail lands in `RemeshRunReport` / the manifest |
 | `max_attempts`        | `3` | attempt cap including the first run (trail capacity 8) |
 
 Presets are not a struct field: `applyRemeshPreset(params, name)` /

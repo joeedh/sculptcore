@@ -529,6 +529,7 @@ void fillRetryAttempt(RemeshRunReport::RetryAttempt &a,
   a.escalation = escalation;
   a.from_original = true;
   a.success = rep.success;
+  a.quantize_feasible = rep.quantize_feasible;
   a.failure_reason = rep.failure_reason;
   a.parametrization_folds = rep.parametrization_folds;
   a.num_singularities =
@@ -542,13 +543,18 @@ void fillRetryAttempt(RemeshRunReport::RetryAttempt &a,
   a.duration_ms = rep.duration_ms;
 }
 
-/* Lexicographic: success, then fewer pre-extraction folds, then fewer inverted
- * output faces, then fewer singularities. Strict — first best wins ties. */
+} // namespace
+
+namespace detail {
+
 bool retryBetter(const RemeshRunReport::RetryAttempt &a,
                  const RemeshRunReport::RetryAttempt &b)
 {
   if (a.success != b.success) {
     return a.success;
+  }
+  if (a.quantize_feasible != b.quantize_feasible) {
+    return a.quantize_feasible;
   }
   if (a.parametrization_folds != b.parametrization_folds) {
     return a.parametrization_folds < b.parametrization_folds;
@@ -558,6 +564,10 @@ bool retryBetter(const RemeshRunReport::RetryAttempt &a,
   }
   return a.num_singularities < b.num_singularities;
 }
+
+} // namespace detail
+
+namespace {
 
 /* Pick the next escalation from the last attempt's outcome: mutate `cur` and
  * return the rung tag, or nullptr to stop (result acceptable / ladder spent). */
@@ -653,7 +663,7 @@ mesh::Mesh *QuadRemesh(mesh::Mesh &input,
     Mesh *out = quadRemeshAttempt(input, cur, progress, user, &rep);
     const int idx = n++;
     fillRetryAttempt(trail[idx], cur, escalation, rep);
-    if (best_idx < 0 || retryBetter(trail[idx], trail[best_idx])) {
+    if (best_idx < 0 || detail::retryBetter(trail[idx], trail[best_idx])) {
       if (best) {
         alloc::Delete<Mesh>(best);
       }

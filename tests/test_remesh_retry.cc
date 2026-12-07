@@ -10,6 +10,8 @@
 //    attempt: the failure fallback ladder must escalate in order
 //    (field_smoothness -> pre_remesh), record the trail, and respect
 //    max_attempts; max_attempts=1 must cap the loop at the initial run.
+//  - Ranking: an attempt whose quantization is infeasible loses to every
+//    feasible one, whatever its folds, inversions or singularities.
 #include "test_util.h"
 
 #include "litestl/math/vector.h"
@@ -18,6 +20,7 @@
 #include "mesh/mesh_iter.h"
 #include "mesh/mesh_shapes.h"
 #include "remesh/remesh.h"
+#include "remesh/remesh_internal.h"
 #include "remesh/remesh_params.h"
 #include "remesh/remesh_report.h"
 
@@ -240,6 +243,37 @@ void testRetryAttemptCap()
   litestl::alloc::Delete<Mesh>(s);
 }
 
+/** Replays the fox seed 5 trail: the infeasible initial attempt has the fewest
+ * folds, but the feasible coarser-target attempt must win. */
+void testRetryRanksInfeasibleLast()
+{
+  using Attempt = remesh::RemeshRunReport::RetryAttempt;
+  auto make = [](bool feasible, int folds, int inverted, int sing) {
+    Attempt a;
+    a.success = true;
+    a.quantize_feasible = feasible;
+    a.parametrization_folds = folds;
+    a.inverted_faces = inverted;
+    a.num_singularities = sing;
+    return a;
+  };
+  Attempt trail[3] = {make(false, 141, 0, 612), make(true, 149, 9, 543),
+                      make(false, 1214, 77, 1476)};
+  int best = 0;
+  for (int i = 1; i < 3; i++) {
+    if (remesh::detail::retryBetter(trail[i], trail[best])) {
+      best = i;
+    }
+  }
+  TASSERT(best == 1);
+  TASSERT(!remesh::detail::retryBetter(trail[0], trail[1]));
+
+  // Success still outranks feasibility.
+  Attempt failed = make(true, 0, 0, 0);
+  failed.success = false;
+  TASSERT(remesh::detail::retryBetter(trail[0], failed));
+}
+
 } // namespace
 
 int main()
@@ -248,5 +282,6 @@ int main()
   testRetryEngagesAndImprovesFolds();
   testRetryFailureLadder();
   testRetryAttemptCap();
+  testRetryRanksInfeasibleLast();
   return retval;
 }

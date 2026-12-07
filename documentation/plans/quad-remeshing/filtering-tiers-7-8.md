@@ -151,7 +151,9 @@ summary. Default attempts = 1 (today's behavior) unless `auto_retry` is on.
   `auto_density`; folds still noisy → `pre_remesh`; odd residuals > 2 →
   coarser target (L ×1.25 / count ×0.7, floor 500); bare failure → fixed
   ladder (smoothness → pre-remesh → coarser). Winner by lexicographic
-  (success, folds, inverted, singularities); the full trail (escalation name,
+  (success, `quantize_feasible`, folds, inverted, singularities); feasibility
+  was added 2026-12-07, after fox seed 5 kept an infeasible initial attempt over
+  a feasible coarser-target one. The full trail (escalation name,
   per-attempt metrics, `from_original`, trail cap 8) lands in
   `RemeshRunReport.attempts[]` and the manifest `run.retry` block. Every
   attempt restarts from the original input. gtest `test_remesh_retry.cc`.
