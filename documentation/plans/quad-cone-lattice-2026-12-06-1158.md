@@ -630,6 +630,60 @@ measured with the old walk and is superseded by these numbers. The Phase 2
 first pass above also used the old walk, so it is re-run on the fixed binary
 before merging is designed.
 
+## Phase 2 results, second pass (2026-12-07)
+
+Arms 1 and 2 re-run on the fan-walk-fixed binary (ce9e81f) over the same runs as
+the first pass, on and off interleaved per seed. Arms 3 and 4 were not re-run:
+the first pass showed the seam-relax control within 1% of arm 1 on fox and
+locking +2 cones adding nothing. Sums over the runs, with field deviation and
+regular interior fraction averaged:
+
+| asset | runs | arm | infeasible | folds | capped | tris | inv+degen | components | field dev | regular | quads | quantize s | lock s |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| fox | 5 | off | 1 | 290 | 1316 | 195 | 22 | 11 | 5.21 | 0.934 | 89454 | 85 | 0 |
+| fox | 5 | on | 1 | 650 | 221 | 19 | 20 | 14 | 6.09 | 0.950 | 69645 | 54 | 20 |
+| anime-girl | 5 | off | 0 | 1548 | 1044 | 158 | 15 | 29 | 4.45 | 0.948 | 91982 | 1076 | 0 |
+| anime-girl | 5 | on | 0 | 2188 | 418 | 9 | 16 | 25 | 5.28 | 0.948 | 71273 | 287 | 104 |
+| fox-messy | 3 | off | 0 | 162 | 519 | 79 | 13 | 8 | 7.07 | 0.933 | 37584 | 46 | 0 |
+| fox-messy | 3 | on | 0 | 249 | 144 | 10 | 7 | 5 | 6.65 | 0.955 | 38202 | 27 | 11 |
+
+Fandisk, rockerarm and simple-closed have no defect-adjacent vertices and
+reproduce the first-pass rows exactly.
+
+On fox and anime-girl the fix moved the off arm more than the lock does.
+Fox folds fell from 2142 to 290 and anime-girl's from 2258 to 1548. Capped rims
+fell from 2064 to 1316 and from 1342 to 1044.
+
+What passes. Every locked cone is on Z² (`cones_lock_off` is 0 on every run).
+Capped rims fall 83% on fox, 60% on anime-girl and 72% on fox-messy, and
+triangles go to about zero. Quantize time falls 1.6× on fox and 3.7× on
+anime-girl.
+
+What fails:
+
+- Feasibility. Fox seed 5 is infeasible in both arms (side residual 0.343 off,
+  0.334 on). The off arm is the default pipeline, so this is a regression from
+  ce9e81f: before it, that run was feasible at 1.9e-6. With
+  `singularity-cancel 0` the new binary is feasible again at 1.9e-6, so the
+  cause is the cancelled configuration, which the old walk always rolled back
+  on this seed. Every other count on that run improves (folds 630 → 61,
+  capped 448 → 280, inverted plus degenerate 43 → 1, components 14 → 2).
+  Rockerarm at 30000 is still a precision miss at about 2.5e-4.
+- Folds still rise with the locks: fox 290 → 650, anime-girl 1548 → 2188,
+  fox-messy 162 → 249, rockerarm 14 → 39.
+- Field deviation rises 0.9° on fox and 0.8° on anime-girl, against 0.56° of
+  noise.
+- `lock_cones_ms` is 37% of quantize time on fox and 36% on anime-girl, against
+  a 10% budget.
+- `cone_lock_coincident` is now below the locked count: 896 pairs for 2926
+  locked cones on fox (3029 for 2094 in the first pass), 302 for 2403 on
+  anime-girl.
+- On fox and anime-girl, quad counts land 5–7% under the target with locks
+  on, against 19–23% over it with locks off.
+
+The fold rise has not yet been localized against the coincident pairs on this
+binary. The phase stops here for the fox seed 5 regression.
+
 ## Phase 3: default on
 
 Flip `cone_lattice` and `quant_cone_lattice` to default true once the gate
