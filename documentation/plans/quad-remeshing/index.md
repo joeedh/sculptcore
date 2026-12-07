@@ -37,3 +37,7 @@ files. The shipped implementation is described in
   locks every cone to the integer lattice in M5 quantization. Its Phase 0c found
   M5's seam transitions rotated the wrong way at every cone; that is fixed, and
   the filtering-tier gates listed in its follow-ups need re-checking.
+- [../quad-closure-elimination-2026-12-07-2330.md](../quad-closure-elimination-2026-12-07-2330.md):
+  eliminates M5's loop-closure and cone constraints exactly before rounding, so
+  cone positions and the cut's free cycles are the only integers rounded and
+  every side translation is derived. Pressure-tested; not started.
