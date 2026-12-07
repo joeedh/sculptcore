@@ -721,6 +721,104 @@ take different integers on different edges. libigl gives each seam branch
 degree other than 2) a single integer, and CoMISo eliminates the closure
 constraints exactly before rounding, so neither can produce this conflict.
 
+## Seed 5 retry ladder, failure classification and cone-cluster census (2026-12-07)
+
+Diagnosis only, on the head with the fan-walk fix. Fox gate configuration
+(`target-quads 15000`, `pre-remesh 1`). The dumps came from a scratch patch
+that was not committed.
+
+### Retry ladder on fox seed 5, cone lattice on
+
+`--auto-retry 1` runs all three rungs and picks the initial attempt, which is
+still infeasible. The ladder scores folds, inversions and odd residuals but
+not `quantize_feasible`. Each rung re-run directly:
+
+| rung | target quads | feasible | residual | folds | capped | open | inverted |
+|---|---|---|---|---|---|---|---|
+| initial (picked) | 15000 | no | 0.334 | 141 | 46 | 3 | 0 |
+| coarser_target | 10500 | yes | 3.2e-6 | 149 | 37 | 2 | 9 |
+| curvature_smooth | 10500 | no | 0.349 | 1214 | 123 | 0 | 77 |
+
+The coarser-target rung is a working stopgap for this seed, but the ladder
+would have to rank infeasible attempts last to choose it.
+
+### Failure classification
+
+Every unroundable side (residual above 0.1) touches a regular vertex (holonomy
+K = 0) whose locked integers do not close, a unit dislocation. Distances are
+3D, in units of the target edge length L (one cell).
+
+| arm | dislocation | its bad sides | nearest cone | nearest cancelled-pair endpoint |
+|---|---|---|---|---|
+| off | 5181, T = (−1, 0) | 3, at 0.33–0.34 | 2.9–3.7 L, isolated K = 1 | 4.1–4.7 L |
+| on | 7093, T = (0, 1) | 4, at 0.22–0.26 | 3.7–4.8 L, isolated K = 3 (locked) | 3.0–4.0 L |
+| on | 12849, T = (1, 0) | 3, at 0.33 | 1.9–2.3 L, isolated K = 1 (locked) | 1.4–1.7 L |
+
+- Parity (a) is ruled out. Every locked cone's integer holonomy has the parity
+  a Z² position needs (T₀ + T₁ even for a ±90° cone, both components even for a
+  180° cone): 0 violations over 597 locked cones on seed 5 and 610 on seed 1.
+- A sub-cell cluster (b) is ruled out. The cones nearest each site are
+  singletons under the under-one-cell linkage. Two sites do sit beside a
+  locked ± pair further apart: 14635 and 17351 are 1.55 L apart beside
+  12849, and 1190 and 1079 are 2.71 L apart beside 7093.
+- No site lies on a cancelled pair; cancel paths are at most 1.5 L long. That
+  cancelling makes the off arm infeasible is a global effect: it changes the
+  solve, and with it the order in which greedy rounding meets the half-integer
+  chain.
+- The failure is (c), the greedy side-rounding conflict of § Fox seed 5
+  diagnosis. With cone locks on, `confidence_radius` 0.2 removes the 12849
+  dislocation and leaves 7093.
+
+### Cone-cluster census, fox seeds 1 and 5
+
+Cones are the vertices the quantizer sees as singular (closed one-ring,
+K ≠ 0), 624 on seed 1 and 609 on seed 5, with index from `pole_index`. Field
+poles at K = 0 vertices are left out: 10 on seed 1 at three coincident-vertex
+points and 3 on seed 5 at one, with |index| 2 to 4. Counted in, they would add
+a spurious +24 cluster. Two linkages are compared: 3D distance under L (a
+proxy for under one cell in the parametrization) and at most 2 solve-mesh hops.
+Clusters have at least two cones.
+
+| seed | linkage | clusters | cones in them | net 0 (cones) | net ≠ 0 |
+|---|---|---|---|---|---|
+| 1 | < 1 cell | 45 | 139 | 11 (39) | 34 |
+| 1 | ≤ 2 hops | 112 | 321 | 61 (157) | 51 |
+| 5 | < 1 cell | 35 | 114 | 7 (24) | 28 |
+| 5 | ≤ 2 hops | 124 | 332 | 64 (157) | 60 |
+
+Net index histograms (count of clusters per net index):
+
+- seed 1, < 1 cell: −5:1, −3:3, −2:5, −1:2, 0:11, +1:5, +2:9, +3:7, +4:2
+- seed 5, < 1 cell: −6:1, −3:2, −2:7, −1:2, 0:7, +1:4, +2:9, +3:1, +4:1, +5:1
+- seed 1, ≤ 2 hops: −5:1, −4:1, −3:1, −2:8, −1:13, 0:61, +1:9, +2:8, +3:8, +4:2
+- seed 5, ≤ 2 hops: −6:1, −4:1, −3:3, −2:14, −1:5, 0:64, +1:19, +2:13, +3:1, +4:2, +5:1
+
+Under one cell, about three quarters of the clusters have a non-zero net
+index. Tier-5 already cancels opposite pairs up to 1.5 L, so what remains
+inside a cell is mostly same-sign. Under the two-hop linkage half the clusters
+cancel to zero. Those are opposite pairs that Tier-5 did not reach.
+
+Capped rims and parametrization folds by what lies within one cell, under one
+cell linkage (a site near both kinds counts as near the non-zero cluster):
+
+| seed | arm | kind | near net ≠ 0 cluster | near net 0 cluster | near isolated cone | no cone within 1 cell |
+|---|---|---|---|---|---|---|
+| 1 | off | rims (270) | 33 | 8 | 225 | 4 |
+| 1 | off | folds (48) | 22 | 18 | 7 | 1 |
+| 1 | on | rims (39) | 17 | 7 | 10 | 5 |
+| 1 | on | folds (124) | 36 | 49 | 28 | 11 |
+| 5 | off | rims (280) | 27 | 7 | 241 | 5 |
+| 5 | off | folds (61) | 30 | 23 | 8 | 0 |
+| 5 | on | rims (46) | 13 | 6 | 18 | 9 |
+| 5 | on | folds (141) | 51 | 43 | 41 | 6 |
+
+With the locks off, 83–86% of rims sit at an isolated cone, which is the class
+the locks remove. With the locks on, the remaining rims and folds split across
+all classes. Net-0 clusters are few (7–11) but sit beside 30–40% of the folds.
+
+`cone_lock_coincident` on this head is 185 (seed 1) and 179 (seed 5) per run,
+against about 606 per run in the first pass.
+
 ## Phase 3: default on
 
 Flip `cone_lattice` and `quant_cone_lattice` to default true once the gate
