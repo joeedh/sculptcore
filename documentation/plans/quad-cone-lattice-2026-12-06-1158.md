@@ -455,11 +455,9 @@ TODO tests (run with the flag on). Deviations from the list above:
 - `feasible` holds locked cones to `integer_tol`, not 1e-5 (see Interactions).
 - The pillow fixture uses a curvature-free field; with curvature its field
   carries 22 lock-set cones rather than only the four +2 corners.
-- typescript/ and the .pyi stubs are not regenerated, by the user's rule for
-  this work.
-- The Blender addon is not in this checkout, so whether it mirrors the struct
-  layout was not checked. The in-repo Python types reach `RemeshParams` through
-  the binding.
+- The stubs were regenerated separately (1926a89), not in the Phase 1 commits.
+- The struct-layout concern is closed: the NW.js host builds `RemeshParams`
+  through the bindings, and the Blender addon never references it.
 - The script verb is documented in documentation/quad-remeshing.md with the
   other remesh verbs (final step), not in documentation/debugApp.md.
 
@@ -512,6 +510,64 @@ schedule (a quarter per batch), and then the post-rounding repair.
 Results go into a "Phase 2 results" section of this plan. The summarizer that
 reads the manifests is committed as tools/remesh_census.mjs, and the A/B corpus
 file goes in tests/corpus/.
+
+## Phase 2 results, first pass (2026-12-07)
+
+One pass of arms 1–4 (seed 1 of each `target-quads` point; preset seeds 1–3;
+gate seeds 1–5), on and off interleaved per seed. Sums over the runs, with
+field deviation and regular interior fraction averaged:
+
+| asset | runs | arm | infeasible | folds | capped | tris | inv+degen | components | field dev | regular | quads | quantize s | lock s |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| fox | 5 | off | 0 | 2142 | 2064 | 336 | 162 | 57 | 5.39 | 0.875 | 87714 | 141 | 0 |
+| fox | 5 | off, seam relax 0 | 0 | 2152 | 2063 | 328 | 151 | 52 | 5.41 | 0.876 | 87819 | 106 | 0 |
+| fox | 5 | on | 1 | 5027 | 750 | 17 | 241 | 87 | 6.88 | 0.876 | 71381 | 63 | 26 |
+| fox | 5 | on, +2 | 1 | 5145 | 719 | 7 | 238 | 87 | 6.82 | 0.876 | 71025 | 57 | 24 |
+| anime-girl | 5 | off | 0 | 2258 | 1342 | 218 | 45 | 44 | 4.44 | 0.926 | 89959 | 1366 | 0 |
+| anime-girl | 5 | off, seam relax 0 | 0 | 1978 | 1349 | 202 | 49 | 33 | 4.46 | 0.928 | 91503 | 982 | 0 |
+| anime-girl | 5 | on | 0 | 3852 | 591 | 11 | 85 | 60 | 5.90 | 0.925 | 72128 | 291 | 119 |
+| anime-girl | 5 | on, +2 | 1 | 4418 | 609 | 6 | 102 | 63 | 6.27 | 0.923 | 72305 | 295 | 117 |
+| fox-messy | 3 | off | 0 | 341 | 731 | 138 | 39 | 22 | 6.19 | 0.921 | 45850 | 63 | 0 |
+| fox-messy | 3 | on | 1 | 688 | 251 | 19 | 25 | 13 | 6.47 | 0.930 | 38443 | 31 | 12 |
+| fandisk | 5 | off | 0 | 1 | 186 | 36 | 0 | 5 | 2.50 | 0.984 | 70193 | 13 | 0 |
+| fandisk | 5 | on | 0 | 4 | 2 | 0 | 0 | 5 | 3.24 | 0.990 | 60914 | 8 | 5 |
+| rockerarm | 5 | off | 0 | 14 | 162 | 34 | 0 | 5 | 3.24 | 0.984 | 69759 | 16 | 0 |
+| rockerarm | 5 | on | 1 | 39 | 15 | 0 | 0 | 5 | 3.60 | 0.990 | 59372 | 12 | 5 |
+| simple-closed | 5 | off | 0 | 15 | 55 | 16 | 6 | 5 | 4.39 | 0.992 | 51352 | 1 | 0 |
+| simple-closed | 5 | on | 0 | 14 | 10 | 0 | 8 | 5 | 4.62 | 0.993 | 48587 | 1 | 0 |
+
+The seam-relax control matches arm 1 on the deterministic assets and within 1%
+on fox-messy (not shown); `+2` matches arm 2 on the deterministic assets.
+
+What passes. Capped rims fall 56–99% against gates of 38–50%, triangles go to
+about zero, quantize time falls 1.3–4.7× (simple-closed is unchanged), and quad counts move from 15–20% over
+the target to 4–5% under it on fox and anime-girl.
+
+What fails, so the phase stopped for the user's decision:
+
+- Feasibility, 3 of 28 runs. fox seed 5: side residual 0.35 with every cone on
+  Z² (the locks leave the side rounding no integer solution). fox-messy seed 2:
+  two locked cones end 0.50 off Z² and side residual 0.16 (the side locks
+  outweigh the cone locks). rockerarm at 30000: side and cone residuals both
+  about 2.5e-4, a precision miss at the larger chart.
+- Folds more than double on fox, anime-girl and fox-messy. The seam-relax
+  control changes folds by under 1% on fox and −12% on anime-girl, so the rise
+  comes from the locks, not from Tier-1b losing its candidates.
+- Field deviation rises 0.2–1.5° on average (anime-girl seed 1: 4.29 → 7.46°),
+  against 0.56° of noise.
+- Components rise by a third to a half on fox and anime-girl, and inverted plus
+  degenerate faces by 50–90%.
+- `lock_cones_ms` is 32–62% of quantize time against a 10% budget, although
+  total quantize time falls.
+- `cone_lock_coincident` exceeds the locked count on the dense meshes (fox
+  3029 pairs for 2094 locked cones).
+- Locking index +2 cones adds nothing on any asset.
+
+The timing repeats were not run. The branch the plan names for fold and
+field-deviation regressions is a quarter-per-batch schedule, then post-rounding
+repair; the coincident counts and the fox seed 5 failure point instead at pair
+merging (singularity-merging.md altitude 2), because cones within a cell of each
+other cannot all sit on distinct lattice points without folding.
 
 ## Phase 3: default on
 
