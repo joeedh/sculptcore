@@ -684,6 +684,43 @@ What fails:
 The fold rise has not yet been localized against the coincident pairs on this
 binary. The phase stops here for the fox seed 5 regression.
 
+### Fox seed 5 diagnosis (2026-12-07)
+
+The failure is a greedy rounding conflict, not a parity obstruction at a cone.
+In the off arm, 18 of 19750 sides end off their integer. The three worst
+(0.33–0.34) meet at vertex 5181, a regular vertex (holonomy K = 0) where three
+cut sides meet, 3 hops from the K = 1 cone at vertex 20921. The integers locked
+on those three sides do not close around 5181: their holonomy is a unit
+translation (−1, 0), so no seamless map can realize them.
+
+The lock history shows how. The seam chain 4200–5987–5181–7099–7017–7880 carries
+a realized u-translation near 12.5. Round 5 locked side 5987–5181 to −12 at
+0.16 from the integer. Rounds 6 and 7 locked sides 7099–7017 and 7017–7880 to
+−13 and 13 at 0.23 and 0.29. All three were within the confidence radius
+(`confidence_radius` 0.3), and the re-solves between rounds did not pull the
+later sides back to 12. Side 5181–7099 was left between them and forced at
+round 254, at 0.39 from its integer. The local Gauss-Seidel tier is not
+involved: with it disabled the run fails identically.
+
+Lowering the confidence radius removes it in the off arm:
+
+| `confidence_radius` | feasible | residual | folds | capped | inv+degen | rounds | quantize s |
+|---|---|---|---|---|---|---|---|
+| 0.3 (default) | no | 0.343 | 61 | 280 | 1 | 773 | 19.0 |
+| 0.2 | yes | 1.3e-5 | 40 | 278 | 6 | 1211 | 24.8 |
+| 0.1 | yes | 1.2e-5 | 48 | 287 | 3 | 1556 | 27.3 |
+
+With cone locks on, 0.2 does not suffice (residual 0.264, from 0.334 at 0.3).
+The worst sides there meet at regular vertex 7093 with holonomy (0, 1), 4 hops
+from the locked K = 3 cone at vertex 1190. A second dislocation, at 12849 near
+cone 14635, disappears at 0.2.
+
+The underlying cause is that our sides are per cut edge, so one seam chain can
+take different integers on different edges. libigl gives each seam branch
+(sides joined through 2-spoke regular vertices, split at cones and at seam
+degree other than 2) a single integer, and CoMISo eliminates the closure
+constraints exactly before rounding, so neither can produce this conflict.
+
 ## Phase 3: default on
 
 Flip `cone_lattice` and `quant_cone_lattice` to default true once the gate
