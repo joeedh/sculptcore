@@ -190,6 +190,13 @@ components root at their first pole's face; regression test in
 
 - **Cancel pass: 373 of 384 attempted pairs cancelled, 0 reverted rounds**
   (sing 1,480 → 732 ✓ = 1,480 − 2·373 − 2 net-zero strays).
+- Superseded 2026-12-07. The pole-index fan walk then followed non-manifold
+  edges and ping-ponged across misoriented ones, so the index at a vertex next
+  to such an edge moved on every re-solve and could roll back a whole round.
+  The walk now stops there and those vertices get no index. The before/after
+  numbers are in
+  [quad-cone-lattice-2026-12-06-1158.md](../quad-cone-lattice-2026-12-06-1158.md)
+  § Tier-5 rollback fix.
 - `cut_sides`/`classes` are byte-equal off-vs-on as expected — the cotree
   size is topology-determined (tree = F − #components); rooting only picks
   *which* edges, which is what the buggy single root got wrong.

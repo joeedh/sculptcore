@@ -569,6 +569,67 @@ repair; the coincident counts and the fox seed 5 failure point instead at pair
 merging (singularity-merging.md altitude 2), because cones within a cell of each
 other cannot all sit on distinct lattice points without folding.
 
+## Tier-5 rollback fix (2026-12-07)
+
+The first pass showed `cancelSingularityPairs` reverting its whole first round on
+fox seeds 1, 2, 4 and 5 and anime-girl seeds 1 and 3. On fox seed 1 that round
+would have taken the pole count from 2126 to 655 with 735 pairs. The round was
+reverted because the global index sum moved from 15 to 16. The three vertices
+that moved it sit next to non-manifold edges.
+
+The cause is in the pole-index fan walk, `nextFaceCorner` in cross_field.cc and
+its copy in singularity_adjust.cc. It followed non-manifold edges into whichever
+radial face came next. At a misoriented edge it returned the neighbour's corner
+on the same edge, so the walk crossed back and forth over that edge. It either
+closed after two faces with a bogus index from their angle defect, or spun to
+the 100000-step guard and was treated as a boundary. Either way the index there
+depended on the field and moved on every re-solve. The walk now stops at open,
+non-manifold and misoriented edges, so a vertex next to one gets no index, as a
+boundary vertex does. libigl gives boundary vertices no index either and
+rejects non-manifold or misoriented input outright. The fix is always on, as an
+approved correctness fix. It is gated by `testCancelNonManifoldNeighbour` in
+`test_remesh_singularity`, which plants a cancellable pair next to a glued
+tetrahedron. Before the fix that round is reverted; after it the pair cancels.
+
+Two other repairs were considered first. Excluding the defect-adjacent vertices
+from the Tier-5 acceptance count was implemented, and it kept exactly the same
+rounds on the extended corpus. Freezing those vertices (pinning their period
+edges) would also have blocked every cancel path through their one-ring. Both
+leave the bogus poles in the field stage for quantize and extraction to see.
+The fan-walk fix removes them at the source, and the acceptance test is
+unchanged.
+
+The quantize-side walks were checked for the same pattern. `vertexHolonomy`
+rejects non-manifold edges through `interiorEdge`. At a misoriented edge it
+drifts onto the other endpoint and returns false at its 4096-step guard, which
+classes the vertex as open. The cone-corner walk in `classifyCones` runs only
+after `vertexHolonomy` has closed.
+
+Extended corpus, cone lattice off, flag-free default pipeline, before
+(`ext-p1off`) and after (`ext-srcA`) on each seed. Fandisk, rockerarm and
+simple-closed are byte-identical in every count on both seeds; only time moves,
+by noise. The other assets change:
+
+| asset | seed | poles after cancel | reverted rounds | folds | capped | tris | inv+degen | components | regular | irregular | quads | run s |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| fox | 1 | 2126 → 634 | 1 → 0 | 504 → 48 | 447 → 270 | 73 → 36 | 31 → 3 | 11 → 3 | 0.858 → 0.932 | 2452 → 1223 | 17246 → 18037 | 42.5 → 19.6 |
+| fox | 2 | 2072 → 556 | 1 → 1 | 396 → 50 | 434 → 233 | 68 → 35 | 48 → 12 | 15 → 2 | 0.864 → 0.937 | 2373 → 1098 | 17457 → 17522 | 40.5 → 21.6 |
+| fox-default | 1 | 1373 → 475 | 1 → 1 | 475 → 69 | 277 → 213 | 56 → 30 | 27 → 2 | 6 → 1 | 0.897 → 0.946 | 1640 → 934 | 15840 → 17388 | 19.7 → 8.4 |
+| fox-default | 2 | 1373 → 475 | 1 → 1 | 475 → 69 | 277 → 213 | 56 → 30 | 27 → 2 | 6 → 1 | 0.897 → 0.946 | 1640 → 934 | 15840 → 17388 | 17.5 → 9.2 |
+| anime-girl | 1 | 129 → 52 | 0 → 0 | 100 → 100 | 19 → 19 | 3 → 3 | 15 → 15 | 3 → 3 | 0.754 → 0.754 | 76 → 76 | 312 → 312 | 16.8 → 5.2 |
+| anime-girl | 2 | 153 → 77 | 0 → 0 | 145 → 143 | 16 → 16 | 4 → 4 | 8 → 7 | 3 → 2 | 0.684 → 0.684 | 81 → 81 | 260 → 259 | 17.6 → 5.3 |
+
+Fox and fox-default keep their first cancel round; a reverted round that
+remains is a later round with no net pole drop. Field deviation falls by
+0.1–0.3° on fox. Anime-girl's poles fall by half without any change in which
+rounds are kept: about 75 were bogus poles at misoriented or non-manifold
+vertices. Its run time falls about 3× because those walks no longer spin to the
+guard. Default outputs therefore change on any mesh with such edges. The Tier-5
+gate result in filtering-tiers-5-6.md (373 of 384 pairs on anime-girl) was
+measured with the old walk and is superseded by these numbers. The Phase 2
+first pass above also used the old walk, so it is re-run on the fixed binary
+before merging is designed.
+
 ## Phase 3: default on
 
 Flip `cone_lattice` and `quant_cone_lattice` to default true once the gate
