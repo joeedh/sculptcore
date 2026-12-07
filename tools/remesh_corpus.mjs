@@ -97,6 +97,7 @@ function parseArgs(argv) {
     else if (k === '--cone-lattice') a.coneLattice = next() !== '0'
     else if (k === '--cone-lock-plus2') a.coneLockPlus2 = next() !== '0'
     else if (k === '--cap-odd') a.capOdd = next() !== '0'
+    else if (k === '--singularity-cancel-max-sep') a.cancelMaxSep = parseFloat(next())
     else if (k === '--preset') a.preset = next()
     else if (k === '--list') a.list = true
     else if (k === '--help' || k === '-h') {
@@ -136,6 +137,7 @@ function usage() {
   --cone-lattice <0|1>             M5 cone locks to Z^2 (quad-cone-lattice plan)
   --cone-lock-plus2 <0|1>          also lock index +2 cones
   --cap-odd <0|1>                  M6 odd-rim cap (Tier-6 default A/B)
+  --singularity-cancel-max-sep <f>  Tier-5 pair-separation gate, quad-edge units
   --preset <name>                  Tier-8b preset bundle for every asset
                                    (per-asset corpus.json params still override)
   --list            list the corpus and resolution status, then exit`)
@@ -288,6 +290,7 @@ function main() {
   if (args.coneLattice != null) globalParams['cone-lattice'] = args.coneLattice ? 1 : 0
   if (args.coneLockPlus2 != null) globalParams['cone-lock-plus2'] = args.coneLockPlus2 ? 1 : 0
   if (args.capOdd != null) globalParams['cap-odd'] = args.capOdd ? 1 : 0
+  if (args.cancelMaxSep != null) globalParams['singularity-cancel-max-sep'] = args.cancelMaxSep
   // The CLI applies --preset in a pre-scan, so flag order is irrelevant:
   // per-asset corpus.json params override the preset regardless of position.
   if (args.preset != null) globalParams['preset'] = args.preset
