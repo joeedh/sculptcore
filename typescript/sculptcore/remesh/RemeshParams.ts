@@ -28,6 +28,11 @@ export interface RemeshParams {
   use_density: boolean
   quantize_direct_rounding: boolean
   untangle_field_max_dev: float
+  quant_inj_iters: int32
+  quant_seam_relax_iters: int32
+  quant_local_untangle_iters: int32
+  quant_cone_lattice: boolean
+  quant_cone_lock_plus2: boolean
   reproject: boolean
   cap_odd_holes: boolean
   smooth_iterations: int32
