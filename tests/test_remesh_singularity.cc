@@ -16,6 +16,8 @@
 //  - Inert: a field with no −1 poles (sphere) yields zero attempted pairs.
 //  - Pinned: pinning one endpoint blocks the pair (no flip reaches through it).
 //  - Determinism: two identical planted grids cancel to identical θ / stats.
+//  - Non-manifold neighbour: a vertex next to a non-manifold edge gets no
+//    index, so re-solving around it does not roll back the round.
 #include "test_util.h"
 
 #include "litestl/math/vector.h"
@@ -462,6 +464,86 @@ void testCancelDeterminism()
   litestl::alloc::Delete<Mesh>(b);
 }
 
+/** The planted-pair grid with a closed tetrahedron glued onto the grid edge
+ * from (-1/30, -1/30) to (1/30, -1/30), just below the pair. That edge has four
+ * faces, so its endpoints get no index. Before the fan walk stopped at
+ * non-manifold edges, their index moved whenever the field was re-solved. */
+Mesh *makeTentPlantedGrid()
+{
+  Mesh *g = mesh::makeGrid(16, 16, 1.0f);
+  g->thawTopo();
+  mesh::triangulateMesh(*g);
+  const float t = 1.0f / 30.0f;
+  auto near = [](float3 p, float x, float y) {
+    return std::fabs(p[0] - x) < 1e-4f && std::fabs(p[1] - y) < 1e-4f;
+  };
+  int a = -1, b = -1;
+  for (int e : g->e) {
+    float3 p0 = g->v.co[g->e.vs[e][0]], p1 = g->v.co[g->e.vs[e][1]];
+    if (near(p0, t, -t) && near(p1, -t, -t)) {
+      a = g->e.vs[e][0];
+      b = g->e.vs[e][1];
+    } else if (near(p1, t, -t) && near(p0, -t, -t)) {
+      a = g->e.vs[e][1];
+      b = g->e.vs[e][0];
+    }
+  }
+  if (a < 0) {
+    litestl::alloc::Delete<Mesh>(g);
+    return nullptr;
+  }
+  float3 pa = g->v.co[a], pb = g->v.co[b];
+  float3 mid = (pa + pb) * 0.5f, d = pb - pa;
+  float3 side(-d[1], d[0], 0.0f);
+  int c = g->make_vertex(mid + float3(0.0f, 0.0f, 0.05f) + side * 0.3f);
+  int dd = g->make_vertex(mid + float3(0.0f, 0.0f, 0.05f) - side * 0.3f);
+  auto tri = [&](int x, int y, int z) {
+    Vector<int> vs;
+    vs.append(x);
+    vs.append(y);
+    vs.append(z);
+    g->make_face(vs);
+  };
+  tri(a, b, c);
+  tri(b, a, dd);
+  tri(a, c, dd);
+  tri(b, dd, c);
+  g->recalc_normals();
+  plantPairField(*g, -0.1, 0.0, 0.1, 0.0);
+  return g;
+}
+
+/** Tier-5 keeps a cancellation when the only index change outside the pair is
+ * at a vertex next to a non-manifold edge, whose index is not well defined. */
+void testCancelNonManifoldNeighbour()
+{
+  Mesh *g = makeTentPlantedGrid();
+  TASSERT(g != nullptr);
+  if (!g) {
+    return;
+  }
+  remesh::SingularityAdjustParams sap;
+  remesh::SingularityAdjustStats ast = remesh::adjustSingularities(*g, sap);
+  remesh::SingularityCancelParams wide;
+  wide.target_edge_length = 0.2f;
+  remesh::SingularityCancelStats ws = remesh::cancelSingularityPairs(*g, wide);
+  fprintf(stderr,
+          "[cancel_nonmanifold] sing=%d index_sum=%d | attempted=%d cancelled=%d "
+          "reverted=%d sing=%d index_sum=%d\n",
+          ast.num_singularities,
+          ast.index_sum,
+          ws.attempted_pairs,
+          ws.cancelled_pairs,
+          ws.reverted_rounds,
+          ws.num_singularities,
+          ws.index_sum);
+  TASSERT(ws.attempted_pairs == 1);
+  TASSERT(ws.reverted_rounds == 0);
+  TASSERT(ws.cancelled_pairs == 1);
+  TASSERT(ws.num_singularities == ast.num_singularities - 2);
+  litestl::alloc::Delete<Mesh>(g);
+}
+
 } // namespace
 
 int main()
@@ -474,5 +556,6 @@ int main()
   testCancelInertNoTargets();
   testCancelPinnedSkip();
   testCancelDeterminism();
+  testCancelNonManifoldNeighbour();
   return retval;
 }

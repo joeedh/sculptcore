@@ -270,15 +270,13 @@ CrossFieldStats computeCrossField(Mesh &m, const CrossFieldParams &params)
   pole.ensure(m.v.attrs);
 
   // Cross the current corner's edge to the adjacent face's corner at the same
-  // vertex; ELEM_NONE at an open/non-manifold edge.
+  // vertex. Returns ELEM_NONE at an open, non-manifold or misoriented edge, so a
+  // vertex next to one gets no index, like a boundary vertex.
   auto nextFaceCorner = [&](int cc) -> int {
     int v = m.c.v[cc];
     int cr = m.c.radial_next[cc];
-    if (cr == cc) {
+    if (cr == cc || m.c.radial_next[cr] != cc || m.c.v[cr] == v) {
       return ELEM_NONE;
-    }
-    if (m.c.v[cr] == v) {
-      return cr;
     }
     int cn = m.c.next[cr];
     if (m.c.v[cn] == v) {

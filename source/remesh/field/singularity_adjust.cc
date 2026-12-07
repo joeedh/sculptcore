@@ -209,14 +209,12 @@ PhaseSolveResult solvePhaseField(Mesh &m, double gauge_eps, const Vector<int> *e
   pole.ensure(m.v.attrs);
 
   // Cross the corner's edge to the adjacent face's corner at the same vertex.
+  // Open, non-manifold and misoriented edges end the walk, as in cross_field.cc.
   auto nextFaceCorner = [&](int cc) -> int {
     int v = m.c.v[cc];
     int cr = m.c.radial_next[cc];
-    if (cr == cc) {
+    if (cr == cc || m.c.radial_next[cr] != cc || m.c.v[cr] == v) {
       return ELEM_NONE;
-    }
-    if (m.c.v[cr] == v) {
-      return cr;
     }
     int cn = m.c.next[cr];
     if (m.c.v[cn] == v) {
