@@ -44,4 +44,5 @@ files. The shipped implementation is described in
   default); its Phase 4 gate failed on folds, holes and time.
 - [../quad-remeshing-next-steps-2026-12-08-0358.md](../quad-remeshing-next-steps-2026-12-08-0358.md):
   candidate next steps after the cone-lattice, elimination, Tier-5 and Tier-9
-  work, with evidence, cost and a suggested order.
+  work, with evidence, cost and a suggested order. Revised the same day with a
+  section on what can be guaranteed and one on the seamless-map stage.
