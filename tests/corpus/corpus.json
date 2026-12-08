@@ -13,8 +13,8 @@
       "name": "anime-girl",
       "asset": "AnimeGirl2.obj",
       "category": "meshy-character",
-      "note": "Dense (~74k vert, coarsened from 390k) Meshy-style character — the headline dense-organic target. Runs the Tier-9 field-aligned pre-remesh (the --solve decimation's successor) to stay tractable; pre-remesh-target matches the old decimation edge length.",
-      "params": { "target": 0.05, "pre-remesh": 1, "pre-remesh-target": 0.05 }
+      "note": "Dense (~74k vert, coarsened from 390k) Meshy-style character — the headline dense-organic target. Runs the Tier-9 field-aligned pre-remesh to stay tractable. The surface area is about 1, so the target is a quad count; the old edge-length target of 0.05 asked for only about 400 quads.",
+      "params": { "target-quads": 15000, "pre-remesh": 1 }
     },
 
     {
