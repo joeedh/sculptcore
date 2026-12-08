@@ -182,6 +182,12 @@ void QuantizeSolver::classifyCones()
     coneLocked[i] = 0;
     coneK[i] = float2(0.0f, 0.0f);
   }
+#ifndef WASM
+  coneFactored.resize(nc);
+  for (int i = 0; i < nc; i++) {
+    coneFactored[i] = 0;
+  }
+#endif
 }
 
 double QuantizeSolver::coneResidual(const double *xv) const
@@ -205,8 +211,12 @@ void QuantizeSolver::lockCones()
 {
   Clock::time_point t_phase = Clock::now();
   const int nc = int(coneVert.size());
-  if (!params.cone_lattice || params.rounding != RoundingStrategy::GREEDY || !all_solved ||
-      nc == 0)
+  // Under elimination the cones are rounded with the other free unknowns; an
+  // aborted elimination falls back to these locks whatever cone_lattice says.
+  const bool elimOn = params.eliminate && elim.built;
+  const bool latticeOn = params.cone_lattice || (params.eliminate && !elim.built);
+  if (elimOn || !latticeOn || params.rounding != RoundingStrategy::GREEDY ||
+      !all_solved || nc == 0)
   {
     stats.lock_cones_ms = msSince(t_phase);
     return;

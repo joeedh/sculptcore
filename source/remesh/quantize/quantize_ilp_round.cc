@@ -150,6 +150,10 @@ void QuantizeSolver::untangleArap()
 
 void QuantizeSolver::roundIntegers()
 {
+  if (params.eliminate && elim.built) {
+    roundEliminated();
+    return;
+  }
   // Greedy maximal-independent-set rounding (Bommes 2013): solve seamlessly, lock
   // a batch of sides, re-solve so the rest absorb the integers, repeat. Rounding
   // all sides at once breaks loop closure (independent rounding is not a
@@ -275,6 +279,44 @@ void QuantizeSolver::roundIntegers()
     // zero greedy rounds — everything locks at once in the block below.
     const bool greedy = params.rounding == RoundingStrategy::GREEDY;
     const int max_rounds = greedy ? S + 8 : 0;
+    if (greedy && params.test_split_chain && elim.built) {
+      // The first branch with two sides, and two of its sides.
+      Vector<int> firstSide;
+      firstSide.resize(elim.numBranches);
+      for (int b = 0; b < elim.numBranches; b++) {
+        firstSide[b] = -1;
+      }
+      int s1 = -1, s2 = -1;
+      for (int s = 0; s < S && s2 < 0; s++) {
+        const int b = elim.sideBranch[s];
+        if (b < 0) {
+          continue;
+        }
+        if (firstSide[b] < 0) {
+          firstSide[b] = s;
+        } else {
+          s1 = firstSide[b];
+          s2 = s;
+        }
+      }
+      if (s2 >= 0) {
+        double ax, ay;
+        sideAvg(s1, ax, ay);
+        const GInt k1 = {int64_t(std::round(ax)), int64_t(std::round(ay))};
+        // On the branch value: t_b = i^-e1 k1; shift it by one unit for s2.
+        GInt tb = gmul(gunit(-elim.sideExp[s1]), k1);
+        tb.a += 1;
+        const GInt k2 = gmul(gunit(elim.sideExp[s2]), tb);
+        g.t_int[s1] = float2(float(k1.a), float(k1.b));
+        g.t_int[s2] = float2(float(k2.a), float(k2.b));
+        fixed[s1] = fixed[s2] = 1;
+        remaining -= 2;
+        newLocks.clear();
+        newLocks.append(s1);
+        newLocks.append(s2);
+        all_solved &= solveRound(newLocks);
+      }
+    }
     if (greedy) {
       rebuildHeap(); // round 1 keys against the initial/ARAP-settled x
     }

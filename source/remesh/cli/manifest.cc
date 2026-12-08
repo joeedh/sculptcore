@@ -290,6 +290,35 @@ bool writeManifest(const char *path,
   std::fprintf(f, "      \"cone_shift_max\": %.9g,\n", qz.cone_shift_max);
   std::fprintf(f, "      \"max_cone_residual\": %.9g,\n", qz.max_cone_residual);
   std::fprintf(f, "      \"cone_lock_coincident\": %d,\n", qz.cone_lock_coincident);
+  std::fprintf(f, "      \"max_loop_closure\": %.9g,\n", qz.max_loop_closure);
+  std::fprintf(f, "      \"elim_rows\": %d,\n", qz.elim_rows);
+  std::fprintf(f, "      \"elim_rowless_open\": %d,\n", qz.elim_rowless_open);
+  std::fprintf(
+      f, "      \"elim_rowless_misoriented\": %d,\n", qz.elim_rowless_misoriented);
+  std::fprintf(f, "      \"elim_rowless_multifan\": %d,\n", qz.elim_rowless_multifan);
+  std::fprintf(f, "      \"elim_rowless_unlocked\": %d,\n", qz.elim_rowless_unlocked);
+  std::fprintf(f, "      \"elim_pinned\": %d,\n", qz.elim_pinned);
+  std::fprintf(f, "      \"elim_branches\": %d,\n", qz.elim_branches);
+  std::fprintf(f, "      \"elim_branches_zero\": %d,\n", qz.elim_branches_zero);
+  std::fprintf(f, "      \"elim_junctions\": %d,\n", qz.elim_junctions);
+  std::fprintf(f, "      \"elim_free_cones\": %d,\n", qz.elim_free_cones);
+  std::fprintf(f, "      \"elim_free_branches\": %d,\n", qz.elim_free_branches);
+  std::fprintf(f, "      \"elim_root_relations\": %d,\n", qz.elim_root_relations);
+  std::fprintf(f, "      \"elim_root_dependent\": %d,\n", qz.elim_root_dependent);
+  std::fprintf(f, "      \"elim_root_div_max\": %d,\n", qz.elim_root_div_max);
+  std::fprintf(f, "      \"elim_row_check\": %.9g,\n", qz.elim_row_check);
+  std::fprintf(f, "      \"closure_rows_violated\": %d,\n", qz.closure_rows_violated);
+  std::fprintf(f, "      \"cone_row_violations\": %d,\n", qz.cone_row_violations);
+  std::fprintf(f, "      \"elim_closure_exact\": %s,\n", jb(qz.elim_closure_exact));
+  std::fprintf(f, "      \"elim_aborted\": %s,\n", jb(qz.elim_aborted));
+  std::fprintf(f, "      \"elim_derived_sides\": %d,\n", qz.elim_derived_sides);
+  std::fprintf(f, "      \"elim_derived_gap_max\": %.9g,\n", qz.elim_derived_gap_max);
+  std::fprintf(f,
+               "      \"elim_derived_gap_mean\": %.9g,\n",
+               qz.elim_derived_sides > 0 ? qz.elim_derived_gap_sum / qz.elim_derived_sides
+                                         : 0.0);
+  std::fprintf(f, "      \"elim_pivot_gap_max\": %.9g,\n", qz.elim_pivot_gap_max);
+  std::fprintf(f, "      \"elim_solve_check\": %.9g,\n", qz.elim_solve_check);
   std::fprintf(f, "      \"gs_rounds\": %d,\n", qz.gs_rounds);
   std::fprintf(f, "      \"gs_converged\": %d,\n", qz.gs_converged);
   std::fprintf(f, "      \"gs_visits\": %d,\n", qz.gs_visits);
@@ -312,7 +341,8 @@ bool writeManifest(const char *path,
   std::fprintf(f, "      \"tier1b_ms\": %.9g,\n", qz.tier1b_ms);
   std::fprintf(f, "      \"stiffen_ms\": %.9g,\n", qz.stiffen_ms);
   std::fprintf(f, "      \"tier3_ms\": %.9g,\n", qz.tier3_ms);
-  std::fprintf(f, "      \"lock_cones_ms\": %.9g\n", qz.lock_cones_ms);
+  std::fprintf(f, "      \"lock_cones_ms\": %.9g,\n", qz.lock_cones_ms);
+  std::fprintf(f, "      \"elim_ms\": %.9g\n", qz.elim_ms);
   std::fprintf(f, "    },\n");
   // Extraction hole accounting (Tier 6): why each residual output boundary rim
   // was capped or left open.

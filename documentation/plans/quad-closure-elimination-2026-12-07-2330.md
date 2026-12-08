@@ -428,6 +428,54 @@ Gate:
 If the gate fails on quality, stop and report. Making elimination the default is
 a separate decision for the user.
 
+## Progress (2026-12-08)
+
+Phases 0 to 2 are implemented in quantize_ilp_elim.cc behind
+`QuantizeParams::eliminate` (off by default). With the flag off the output is
+byte-identical: fox seed 5 at the gate configuration writes the same OBJ as the
+shipping build, with the cone lattice off and on.
+
+Phase 0 on fox seed 5 at the gate configuration:
+
+| | cone lattice off | cone lattice on |
+|---|---:|---:|
+| rows | 19,727 | 19,727 |
+| row-less: open, unlocked | 22, 12 | 22, 12 |
+| branches, forced zero | 10,807, 7,029 | 10,807, 7,029 |
+| junction nodes | 3,755 | 3,755 |
+| free cones, free branches | 597, 23 | 597, 23 |
+| root relations | 0 | 0 |
+| realized row check | 3.2e-13 | 3.2e-13 |
+| regular rows violated (vertex ids) | 1 (5181) | 2 (7093, 12849) |
+
+The violated rows are the dislocations predicted above. No misoriented or
+multi-fan vertex occurs on fox. Every component reaches a row-less vertex, so
+fox has no root relation and no pivot.
+
+The gauge pin forced one design change. `buildSeamlessSystem` pins one class
+per component at the origin with weight 1e6, and on the UV sphere and the
+pillow that class sits at a K ≠ 0 vertex. A pinned class fixes x, so the
+vertex is no longer free. Without a row, the derived sides fought the pin and
+left a residual of 0.126 on the sphere pipeline test. Such a vertex now gets the
+row T(t) = 0, walked from its pinned corner (`ELIM_PINNED`, counted in
+`elim_pinned`). A pinned lock-set cone is on Z² through the pin and gets no
+second lock.
+
+The tests in test_remesh_quantize.cc cover the Phase 1 property test and the
+abort fallback, rounding under `GREEDY` and `DIRECT` with exact closure, the
+incremental-versus-refactor solve check, determinism, the over-constrained
+torus and the split chain. Incremental solves agree with a refactor to 2e-7
+on the sphere. test_remesh_extract.cc runs an elimination arm of the sphere
+pipeline, which caps no hole.
+
+On fox seed 5 at the gate configuration, elimination is feasible on the first
+attempt, with 103 folds, 28 capped and 3 open holes, and 2 inverted faces. The
+cone-lattice on arm is infeasible, with 141 folds and 46 capped holes. Rounding
+takes 320 rounds and 23.4 s, against 12.0 s of cone locks and rounding on the
+cone-lattice arm. The tau cutoff admits one low-confidence unknown per round
+once the confident ones are spent, so the time budget is at risk. Phase 4
+measures it.
+
 ## Risks and open questions
 
 - Derived translations are not rounded to their nearest integer. Each one is

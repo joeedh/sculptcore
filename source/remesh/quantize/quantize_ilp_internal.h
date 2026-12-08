@@ -5,7 +5,8 @@
  * quantize_ilp_solve.cc (assembly and factorization), quantize_ilp_geom.cc
  * (per-face Jacobians and the base-system rebuild), quantize_ilp_round.cc
  * (seamless solve, ARAP untangle, integer rounding) and quantize_ilp_untangle.cc
- * (Tier-1b, injectivity stiffening, Tier-3). Included only by those files. */
+ * (Tier-1b, injectivity stiffening, Tier-3) and quantize_ilp_elim.cc (the exact
+ * elimination of the integer closure rows). Included only by those files. */
 
 #include "remesh/param/seamless_internal.h"
 #include "remesh/param/seamless_param.h"
@@ -29,6 +30,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <vector>
 
 namespace sculptcore::remesh::quantize_internal {
@@ -117,6 +119,117 @@ inline double msSince(Clock::time_point t0)
   return std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
 }
 
+/** Holds a Gaussian integer a + bi. A Z^2 translation (x, y) is x + yi, so a
+ * quarter turn is multiplication by i. */
+struct GInt {
+  int64_t a = 0, b = 0;
+};
+inline GInt gunit(int e)
+{
+  switch (e & 3) {
+  case 0:
+    return {1, 0};
+  case 1:
+    return {0, 1};
+  case 2:
+    return {-1, 0};
+  default:
+    return {0, -1};
+  }
+}
+inline GInt gmul(GInt x, GInt y)
+{
+  return {x.a * y.a - x.b * y.b, x.a * y.b + x.b * y.a};
+}
+inline GInt gadd(GInt x, GInt y)
+{
+  return {x.a + y.a, x.b + y.b};
+}
+inline GInt gneg(GInt x)
+{
+  return {-x.a, -x.b};
+}
+inline bool gzero(GInt x)
+{
+  return x.a == 0 && x.b == 0;
+}
+inline bool gunitp(GInt x)
+{
+  return (x.a == 0 && (x.b == 1 || x.b == -1)) || (x.b == 0 && (x.a == 1 || x.a == -1));
+}
+/** Returns the exponent e with x == i^e; x must be a unit. */
+inline int gunitExp(GInt x)
+{
+  return x.a == 1 ? 0 : x.b == 1 ? 1 : x.a == -1 ? 2 : 3;
+}
+/** Returns how many times (1 + i) divides x; x must be nonzero. */
+inline int gval11(GInt x)
+{
+  int k = 0;
+  while (((x.a + x.b) & 1) == 0) {
+    x = {(x.a + x.b) / 2, (x.b - x.a) / 2};
+    k++;
+  }
+  return k;
+}
+/** Divides x by (1 + i)^k; (1 + i)^k must divide x. */
+inline GInt gdiv11(GInt x, int k)
+{
+  for (int j = 0; j < k; j++) {
+    x = {(x.a + x.b) / 2, (x.b - x.a) / 2};
+  }
+  return x;
+}
+
+/** Why a vertex carries a closure row in the elimination, or why not. */
+enum ElimVertKind : char {
+  ELIM_NONE = 0,      // not walked (no corners)
+  ELIM_REGULAR = 1,   // closed fan, K = 0: row T(t) = 0
+  ELIM_CONE = 2,      // closed fan, lock-set cone: row T(t) = (1 - i^K) i^g x_c
+  ELIM_OPEN = 3,      // boundary or non-manifold edge, or a runaway walk
+  ELIM_MISORIENT = 4, // the walk left the vertex (misoriented face pair)
+  ELIM_MULTIFAN = 5,  // closed fan that misses some of the vertex's corners
+  ELIM_UNLOCKED = 6,  // closed fan with K != 0 outside the lock set
+  ELIM_PINNED = 7,    // closed fan with K != 0 holding a gauge pin: row T(t) = 0
+};
+
+/** Holds the integer closure system of the cut graph and its elimination
+ * structure (documentation/plans/quad-closure-elimination-2026-12-07-2330.md).
+ * Rows are per closed fan; entry k of row r says side rowSide[k] enters the
+ * composed translation with coefficient i^rowExp[k]. Sides are merged into
+ * branches with t_s = i^sideExp[s] t_branch(s). */
+struct ElimGraph {
+  Vector<char> vertKind; // [vcap] ElimVertKind
+  Vector<int> vertRow;   // [vcap] row id or -1
+
+  Vector<int> rowVert, rowCorner, rowK, rowCone; // rowCone: lock-set index or -1
+  Vector<int> rowOfs, rowSide, rowExp;
+  Vector<int> coneRow; // [lock-set cone] row id, -1 when the cone is row-less
+
+  Vector<int> sideBranch, sideExp; // [side] branch id (-1 when forced zero)
+  int numBranches = 0;
+  Vector<char> branchFree; // [branch] free unknown (off the spanning tree)
+  Vector<char> branchLoop; // [branch] closed chain loop with no end nodes
+
+  // Junction graph over row nodes plus one virtual root (node 0) standing for
+  // every row-less vertex. Node n > 0 is row nodeRow[n].
+  Vector<int> nodeRow;
+  Vector<int> branchEnd0, branchEnd1;     // end node ids, -1 for a loop
+  Vector<int> nodeOfs, nodeBranch;        // CSR of node -> live branch ends
+  Vector<GInt> nodeCoef;                  // matching row coefficient per end
+  Vector<int> treeOrder, treeParent;      // BFS order; parent branch per node
+  Vector<int> nodeComp;                   // [node] tree component id
+  Vector<int> compRoot;                   // [comp] root node
+  Vector<int> relOfs, relUnknown;         // root relations over unknowns (CSR)
+  Vector<GInt> relCoef;                   // divided by the smallest (1 + i) power
+  Vector<int> relDivPow;                  // [relation] that power
+  Vector<int> unknownCone, unknownBranch; // [unknown] -> cone or branch, -1
+  Vector<int> coneUnknown, branchUnknown; // inverse maps, -1 when none
+  Vector<int> relPivot;                   // [relation] unknown it derives
+  Vector<int> pinnedCones;                // lock-set cones held at 0 by a pin
+  bool built = false;
+};
+
 /** A vertex's role in the cone lock, as written to .remesh.v.cone_lock. */
 enum ConeLock : short {
   CONE_NONE = 0,     // regular vertex
@@ -159,6 +272,29 @@ struct QuantizeSolver {
   /** Measures the final residual, writes the uv / translation attributes and
    * fills the diagnostic stats. */
   void writeResults();
+  /** Emits the closure rows per fan and builds the branch / junction-graph
+   * elimination structure, filling the elim_* counters. */
+  void buildElimination();
+  /** Evaluates every row on the realized per-endpoint translations of x; the
+   * rows telescope, so the result is roundoff and checks the row emitter. */
+  void checkElimRealized();
+  /** Evaluates every row exactly on g.t_int and the locked cone targets and
+   * fills the closure-exactness stats. */
+  void checkElimInteger();
+  /** Returns row r's cone coefficient (1 - i^K) i^g, with g the gauge of the
+   * face the row's walk starts in. */
+  GInt elimConeCoef(int r) const;
+  /** Derives every side's integer translation (sideT) from the free unknowns
+   * z. Each root relation's pivot entry of z is overwritten with the value the
+   * relation forces. Returns false on an int64 range failure. */
+  bool deriveElimination(Vector<GInt> &z, Vector<GInt> &sideT, bool pivots = true) const;
+  /** Rounds the elimination's free unknowns (greedy batches or DIRECT), locks
+   * every side at its derived integer and every lock-set cone with a row on
+   * Z^2, and runs the final solve. Replaces lockCones and roundIntegers. */
+  void roundEliminated();
+  /** Evaluates every row exactly on the side translations sideT and the cone
+   * positions in z; returns the number of nonzero rows. */
+  int countElimRowViolations(const Vector<GInt> &z, const Vector<GInt> &sideT) const;
   /** Frees the native CHOLMOD factors; does nothing on WASM. */
   void releaseSolver();
 
@@ -264,7 +400,9 @@ struct QuantizeSolver {
   void assembleSystem();
   void assembleRhs(Eigen::VectorXd &rhs);
   void appendLockToSystem(int s);
-  bool tryLocalSolve(const Vector<int> &newLocks);
+  /** Folds lock-set cone i's lock penalty into the kept Acur diagonal. */
+  void appendConeLockToSystem(int i);
+  bool tryLocalSolve(const Vector<int> &newLocks, const Vector<int> *newCones = nullptr);
 #ifndef WASM
   bool factorFull();
   bool applyPendingLocks();
@@ -274,7 +412,9 @@ struct QuantizeSolver {
   bool solveRhs();
   bool solveBatch(Eigen::MatrixXd &B);
   void probeRhs(Eigen::VectorXd &out);
-  bool solveRound(Vector<int> &newLocks);
+  /** Re-solves after a round that locked the sides newLocks and the lock-set
+   * cones newCones: the local GS tier first, else updown or a refactor. */
+  bool solveRound(Vector<int> &newLocks, const Vector<int> *newCones = nullptr);
 
   bool faceGradX(int f, double &gux, double &guy, double &gvx, double &gvy);
   void rebuildBase(bool matrixToo);
@@ -392,6 +532,7 @@ struct QuantizeSolver {
   double convert_acc = 0.0;
   Vector<int> Pinv; // original row -> factor-permuted row (cholmod_updown ordering)
   Vector<char> factored;
+  Vector<char> coneFactored; // [lock-set cone] lock folded into the factor
   int updown_max_cols = 0;
 #endif
 
@@ -422,6 +563,8 @@ struct QuantizeSolver {
 
   // Raw seamless-solve fold count; gates the ARAP untangle fallback.
   int initFolds = 0;
+
+  ElimGraph elim;
 };
 
 } // namespace sculptcore::remesh::quantize_internal

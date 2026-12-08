@@ -116,6 +116,19 @@ struct QuantizeParams {
   // Also put index +2 (valence-2) cones in the lock set. The extractor has no
   // doublet handling, so this is a measurement arm, not a default.
   bool cone_lock_plus2 = false;
+  // Eliminate the closure rows exactly and round only the free unknowns (cone
+  // positions and free cycles); every side translation is derived
+  // (plans/quad-closure-elimination). Implies cone_lattice.
+  bool eliminate = false;
+  // Test hook: derive the integers from this many random assignments of the
+  // elimination's free unknowns and count rows they leave nonzero.
+  int elim_selftest = 0;
+  // Test hook: before GREEDY rounding, lock two sides of one branch to
+  // integers that do not close (the fox seed 5 split-chain pattern).
+  bool test_split_chain = false;
+  // Test hook: abort the elimination build, which must fall back to GREEDY
+  // with cone locks.
+  bool test_elim_abort = false;
 };
 
 struct QuantizeStats {
@@ -173,6 +186,39 @@ struct QuantizeStats {
   double max_cone_residual = 0.0; // max over locked cones' corners of |x - Z^2|
   int cone_lock_coincident = 0; // locked pairs on the same or an adjacent point
   double lock_cones_ms = 0.0;
+  // Closure elimination (plans/quad-closure-elimination). Rows are per closed
+  // fan; the row-less counts say why a vertex has none.
+  int elim_rows = 0;
+  int elim_rowless_open = 0;
+  int elim_rowless_misoriented = 0;
+  int elim_rowless_multifan = 0;
+  int elim_rowless_unlocked = 0;
+  int elim_pinned = 0;           // K != 0 fans holding a gauge pin (row T = 0)
+  int elim_branches = 0;         // side groups after merging through 2-spoke fans
+  int elim_branches_zero = 0;    // forced to zero by leaf trimming or a chain loop
+  int elim_junctions = 0;        // row nodes left with a live branch
+  int elim_free_cones = 0;       // lock-set cones with a row (integer unknowns)
+  int elim_free_branches = 0;    // branches off the spanning tree
+  int elim_root_relations = 0;   // components with no row-less node
+  int elim_root_dependent = 0;   // root relations that reduced to zero
+  int elim_root_div_max = 0;     // largest (1 + i) power a relation was divided by
+  double elim_row_check = 0.0;   // max realized row residual (emitter check)
+  int closure_rows_violated = 0; // regular rows nonzero on the final integers
+  int cone_row_violations = 0;   // cone rows with no Z^2 solution, or off coneK
+  bool elim_closure_exact = false;
+  bool elim_aborted = false;
+  int elim_selftest_failures = 0; // rows left nonzero by QuantizeParams::elim_selftest
+  // Distance from a derived side's integer to its realized translation when
+  // its last dependency rounds (before the re-solve), and from each root
+  // relation's derived pivot to its realized value.
+  double elim_derived_gap_max = 0.0;
+  double elim_derived_gap_sum = 0.0;
+  int elim_derived_sides = 0;
+  double elim_pivot_gap_max = 0.0;
+  // Max |x_incremental - x_refactor| after each elimination round, measured
+  // only under QuantizeParams::elim_selftest.
+  double elim_solve_check = 0.0;
+  double elim_ms = 0.0;
   // Local-GS tier (Q1): the Q5 decision data. touched = distinct components a
   // single attempt visited (how far the lock's influence spread); visits/touched
   // is the mean revisit factor (GS convergence rate vs the 1e6 seam coupling).

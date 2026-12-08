@@ -318,11 +318,28 @@ void QuantizeSolver::appendLockToSystem(int s)
 // the local tier is worth it (the escalation rate is the Q5 decision data).
 // gs_tol is decision-grade, not metric-grade: rounding only consumes x via
 // sideAvg against tau ~ 0.3, and the loop's final solve is always direct.
-bool QuantizeSolver::tryLocalSolve(const Vector<int> &newLocks)
+void QuantizeSolver::appendConeLockToSystem(int i)
+{
+  double *Av = Acur.valuePtr();
+  Av[diagSlots[2 * coneCls[i] + 0]] += lam_fix;
+  Av[diagSlots[2 * coneCls[i] + 1]] += lam_fix;
+}
+
+bool QuantizeSolver::tryLocalSolve(const Vector<int> &newLocks,
+                                   const Vector<int> *newCones)
 {
   Clock::time_point t0 = Clock::now();
   stats.gs_rounds++;
   gsQ0.clear();
+  for (int li = 0; newCones && li < int(newCones->size()); li++) {
+    for (int k = 0; k < 2; k++) {
+      int idx = 2 * coneCls[(*newCones)[li]] + k;
+      if (!gsInQ[idx]) {
+        gsInQ[idx] = 1;
+        gsQ0.append(idx);
+      }
+    }
+  }
   for (int li = 0; li < int(newLocks.size()); li++) {
     int s = newLocks[li];
     int cls[4] = {g.cla[s], g.cla2[s], g.clb[s], g.clb2[s]};
@@ -536,6 +553,9 @@ bool QuantizeSolver::factorFull()
   for (int s = 0; s < S; s++) {
     factored[s] = fixed[s];
   }
+  for (int i = 0; i < int(coneFactored.size()); i++) {
+    coneFactored[i] = coneLocked[i];
+  }
   return true;
 }
 
@@ -548,6 +568,9 @@ bool QuantizeSolver::applyPendingLocks()
   int pending = 0;
   for (int s = 0; s < S; s++) {
     pending += (fixed[s] && !factored[s]) ? 1 : 0;
+  }
+  for (int i = 0; i < int(coneFactored.size()); i++) {
+    pending += (coneLocked[i] && !coneFactored[i]) ? 1 : 0;
   }
   if (pending == 0) {
     return true;
@@ -602,6 +625,16 @@ bool QuantizeSolver::applyPendingLocks()
     emitPair(g.clb2[s], g.cla2[s], Bop[s], Aop[s]);
     factored[s] = 1;
   }
+  // A cone lock is lam_fix on its class's two diagonals: two unit columns.
+  for (int i = 0; i < int(coneFactored.size()); i++) {
+    if (!coneLocked[i] || coneFactored[i]) {
+      continue;
+    }
+    ct.emplace_back(Pinv[2 * coneCls[i] + 0], col + 0, sq);
+    ct.emplace_back(Pinv[2 * coneCls[i] + 1], col + 1, sq);
+    col += 2;
+    coneFactored[i] = 1;
+  }
   Eigen::SparseMatrix<double> C(N, col);
   C.setFromTriplets(ct.begin(), ct.end());
   C.makeCompressed();
@@ -641,11 +674,15 @@ bool QuantizeSolver::solveAll(bool fullRefactor)
 {
   // Pending = sides locked since the last factor/update; each costs 4 updown
   // columns. A big batch (early rounds) refactors faster than it updowns.
-  int pending = 0;
+  int pending = 0, pendingCones = 0;
   for (int s = 0; s < S; s++) {
     pending += (fixed[s] && !factored[s]) ? 1 : 0;
   }
-  bool refactor = fullRefactor || !Lsuper || 4 * pending > updown_max_cols;
+  for (int i = 0; i < int(coneFactored.size()); i++) {
+    pendingCones += (coneLocked[i] && !coneFactored[i]) ? 1 : 0;
+  }
+  bool refactor =
+      fullRefactor || !Lsuper || 4 * pending + 2 * pendingCones > updown_max_cols;
   if (!refactor && !applyPendingLocks()) {
     refactor = true; // clone/convert/updown failed -> rebuild from scratch
   }
@@ -694,14 +731,17 @@ void QuantizeSolver::probeRhs(Eigen::VectorXd &out)
 // Per-round solve after locking a batch: fold the new locks into the kept
 // system, try the local GS tier, escalate to the direct path on a cap. The
 // direct path overwrites x wholesale, so a partial GS pass never leaks.
-bool QuantizeSolver::solveRound(Vector<int> &newLocks)
+bool QuantizeSolver::solveRound(Vector<int> &newLocks, const Vector<int> *newCones)
 {
   std::sort(newLocks.data(), newLocks.data() + newLocks.size());
   if (params.use_local_gs) {
     for (int i = 0; i < int(newLocks.size()); i++) {
       appendLockToSystem(newLocks[i]);
     }
-    if (tryLocalSolve(newLocks)) {
+    for (int i = 0; newCones && i < int(newCones->size()); i++) {
+      appendConeLockToSystem((*newCones)[i]);
+    }
+    if (tryLocalSolve(newLocks, newCones)) {
       xIsLocal = true;
       return true;
     }

@@ -240,6 +240,7 @@ void QuantizeSolver::writeResults()
   }
 
   stats.max_loop_closure = loopClosureResidual(m, g, sys.periodEC);
+  checkElimInteger();
 
   // Diagnostic: min per-face det(grad u, grad v) of the snapped map, plus the
   // pre-extraction fold count (faces whose map Jacobian is non-positive). This is
@@ -411,7 +412,9 @@ QuantizeStats computeQuantization(Mesh &m, const QuantizeParams &params)
 
   QuantizeSolver q(m, params, stats, sys, g, t_total, t_prog);
   q.classifyCones();
+  q.buildElimination();
   q.solveSeamless();
+  q.checkElimRealized();
   q.untangleArap();
   q.lockCones();
   q.roundIntegers();

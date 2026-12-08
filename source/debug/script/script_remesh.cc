@@ -405,13 +405,15 @@ bool execRemeshVerb(Scene &scene,
      *   [integer_tol=..] [max_lambda=..] [local_gs=..] [direct=..]
      *   [updown_max_cols=..] [supernodal=..] [seam_relax_iters=..]
      *   [seam_relax_min_folds=..] [untangle_threshold=..]
-     *   [untangle_max_dev=..] (radians) [cone_lattice=..] [cone_lock_plus2=..] —
+     *   [untangle_max_dev=..] (radians) [cone_lattice=..] [cone_lock_plus2=..]
+     *   [eliminate=..] —
      * integer-grid quantization (M5); builds the field/cut/seamless system
      * internally. Prints the integer residual, one-ring loop-closure residual,
      * feasibility and phase/op profile lines (local_gs=0 disables the Q1 GS
      * tier for A/B; direct=1 selects one-shot DIRECT rounding, miq.md Q4;
      * seam_relax_min_folds=1 + untangle_threshold=1 force the Tier-1b probe
-     * path for A/B; cone_lattice=1 locks the cone lock set to Z^2). */
+     * path for A/B; cone_lattice=1 locks the cone lock set to Z^2; eliminate=1
+     * rounds only the closure elimination's free unknowns). */
     if (!scene.mesh) {
       err = "remesh_quantize: no mesh";
       return false;
@@ -439,6 +441,7 @@ bool execRemeshVerb(Scene &scene,
         getFloat(args, "untangle_max_dev", float(qp.untangle_field_max_dev));
     qp.cone_lattice = getBool(args, "cone_lattice", qp.cone_lattice);
     qp.cone_lock_plus2 = getBool(args, "cone_lock_plus2", qp.cone_lock_plus2);
+    qp.eliminate = getBool(args, "eliminate", qp.eliminate);
     remesh::QuantizeStats st = remesh::computeQuantization(m, qp);
     std::printf("[remesh_quantize] faces=%d corners=%d classes=%d cut_edges=%d "
                 "int_residual=%.6e loop_closure=%.6e min_jacobian=%.6f folds=%d "
@@ -514,6 +517,34 @@ bool execRemeshVerb(Scene &scene,
                 st.cone_shift_max,
                 st.max_cone_residual,
                 st.lock_cones_ms);
+    std::printf(
+        "[remesh_quantize:elim] rows=%d rowless open=%d misoriented=%d multifan=%d "
+        "unlocked=%d pinned=%d branches=%d zero=%d junctions=%d free_cones=%d "
+        "free_branches=%d relations=%d dependent=%d div_max=%d row_check=%.3e "
+        "violated=%d cone_violations=%d exact=%d aborted=%d derived_gap_max=%.3f "
+        "pivot_gap_max=%.3f elim_ms=%.1f\n",
+        st.elim_rows,
+        st.elim_rowless_open,
+        st.elim_rowless_misoriented,
+        st.elim_rowless_multifan,
+        st.elim_rowless_unlocked,
+        st.elim_pinned,
+        st.elim_branches,
+        st.elim_branches_zero,
+        st.elim_junctions,
+        st.elim_free_cones,
+        st.elim_free_branches,
+        st.elim_root_relations,
+        st.elim_root_dependent,
+        st.elim_root_div_max,
+        st.elim_row_check,
+        st.closure_rows_violated,
+        st.cone_row_violations,
+        int(st.elim_closure_exact),
+        int(st.elim_aborted),
+        st.elim_derived_gap_max,
+        st.elim_pivot_gap_max,
+        st.elim_ms);
     std::fflush(stdout);
     return true;
   }

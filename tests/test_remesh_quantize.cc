@@ -20,6 +20,11 @@
 //    Z^2 and the map stays feasible; with the flag off the same fixture has a
 //    cone off Z^2. A pillow (only K = 2 cones) leaves one cone unforced, two
 //    runs agree, and DIRECT ignores the flag.
+//  - Closure elimination: the per-fan rows telescope on the realized map, and
+//    integers derived from random free unknowns close every row exactly.
+//    Rounding under elimination closes every row exactly under GREEDY and
+//    DIRECT, a forced split chain dislocates GREEDY but not elimination, and
+//    an aborted build falls back to cone locks.
 #include "test_util.h"
 
 #include "litestl/math/vector.h"
@@ -560,6 +565,312 @@ void testConeLatticeDirect()
   litestl::alloc::Delete<Mesh>(b);
 }
 
+/** Runs quantize with the elimination self-test on and prints its counters. */
+struct ElimRun {
+  bool eliminate = false;
+  remesh::RoundingStrategy strat = remesh::RoundingStrategy::GREEDY;
+  bool splitChain = false;
+  bool abort = false;
+  double maxLambda = -1.0;
+  bool localGs = true;
+};
+
+remesh::QuantizeStats runElim(
+    const char *name, Mesh *m, float target, bool plus2, bool curvature, ElimRun opt = {})
+{
+  m->thawTopo();
+  mesh::triangulateMesh(*m);
+  remesh::CrossFieldParams p;
+  p.use_curvature = curvature;
+  remesh::computeCrossField(*m, p);
+  remesh::QuantizeParams qp;
+  qp.target_edge_length = target;
+  qp.cone_lock_plus2 = plus2;
+  qp.elim_selftest = 8;
+  qp.eliminate = opt.eliminate;
+  qp.rounding = opt.strat;
+  qp.test_split_chain = opt.splitChain;
+  qp.test_elim_abort = opt.abort;
+  qp.use_local_gs = opt.localGs;
+  if (opt.maxLambda > 0.0) {
+    qp.max_lambda = opt.maxLambda;
+  }
+  remesh::QuantizeStats st = remesh::computeQuantization(*m, qp);
+  fprintf(stderr,
+          "[%s] rows=%d rowless open=%d mis=%d multi=%d unlocked=%d pinned=%d branches=%d zero=%d "
+          "junctions=%d free_cones=%d free_branches=%d relations=%d dependent=%d div=%d "
+          "row_check=%.3e violated=%d cone_viol=%d exact=%d aborted=%d selftest_fail=%d "
+          "lockset=%d locked=%d solve_check=%.3e derived_gap_max=%.3f pivot_gap_max=%.3f "
+          "int_res=%.3e loop=%.3e solved=%d feasible=%d gs=%d updowns=%d refactors=%d\n",
+          name,
+          st.elim_rows,
+          st.elim_rowless_open,
+          st.elim_rowless_misoriented,
+          st.elim_rowless_multifan,
+          st.elim_rowless_unlocked,
+          st.elim_pinned,
+          st.elim_branches,
+          st.elim_branches_zero,
+          st.elim_junctions,
+          st.elim_free_cones,
+          st.elim_free_branches,
+          st.elim_root_relations,
+          st.elim_root_dependent,
+          st.elim_root_div_max,
+          st.elim_row_check,
+          st.closure_rows_violated,
+          st.cone_row_violations,
+          int(st.elim_closure_exact),
+          int(st.elim_aborted),
+          st.elim_selftest_failures,
+          st.cones_lockset,
+          st.cones_locked,
+          st.elim_solve_check,
+          st.elim_derived_gap_max,
+          st.elim_pivot_gap_max,
+          st.max_integer_residual,
+          st.max_loop_closure,
+          int(st.solved),
+          int(st.feasible),
+          st.gs_rounds,
+          st.updowns,
+          st.full_refactors);
+  return st;
+}
+
+/** The closure rows telescope on any realized map, and random free unknowns
+ * derive integers that close every row exactly. The disk has no free branch,
+ * the uncapped cylinder one (its two boundary loops share the virtual root),
+ * the torus two with a dependent root relation, and the pillow's relation over
+ * four 180-degree cones is divided by (1 + i)^2. One sphere pole holds the
+ * gauge pin and the other is outside the lock set, so the sphere's rows hang
+ * off the virtual root and it has no relation. */
+void testElimination()
+{
+  struct Fixture {
+    const char *name;
+    float target;
+    bool plus2, curvature;
+    Mesh *(*make)();
+    int freeBranches, relations, dependent, divMax;
+  };
+  Fixture fixtures[] = {
+      {"elim:grid",
+       0.1f,
+       false,
+       false,
+       []() { return mesh::makeGrid(16, 16, 1.0f); },
+       0,
+       0,
+       0,
+       0},
+      {"elim:cylinder",
+       0.15f,
+       false,
+       true,
+       []() { return mesh::makeCylinder(32, 8, 0.5f, 2.0f, /*capped=*/false); },
+       1,
+       0,
+       0,
+       0},
+      {"elim:torus",
+       0.1f,
+       false,
+       true,
+       []() { return mesh::makeTorus(48, 32, 1.0f, 0.35f); },
+       2,
+       1,
+       1,
+       0},
+      {"elim:sphere",
+       0.1f,
+       false,
+       true,
+       []() { return mesh::makeUVSphere(24, 32, 1.0f); },
+       0,
+       0,
+       0,
+       0},
+      {"elim:pillow",
+       0.1f,
+       true,
+       false,
+       []() { return makePillow(16, 0.3f); },
+       0,
+       1,
+       0,
+       2},
+  };
+  for (Fixture &f : fixtures) {
+    Mesh *m = f.make();
+    remesh::QuantizeStats st = runElim(f.name, m, f.target, f.plus2, f.curvature);
+    TASSERT(!st.elim_aborted);
+    TASSERT(st.elim_rows > 0);
+    TASSERT(st.elim_row_check < 1e-8);
+    TASSERT(st.elim_selftest_failures == 0);
+    if (f.freeBranches == 2) {
+      TASSERT(st.cones_lockset == 0); // the torus field has no cone
+    }
+    TASSERT(st.elim_free_branches == f.freeBranches);
+    TASSERT(st.elim_root_relations == f.relations);
+    TASSERT(st.elim_root_dependent == f.dependent);
+    TASSERT(st.elim_root_div_max == f.divMax);
+    TASSERT(st.closure_rows_violated == 0);
+    litestl::alloc::Delete<Mesh>(m);
+  }
+}
+
+/** An elimination that fails its build falls back to GREEDY with cone locks
+ * and reports the abort. */
+void testElimAbort()
+{
+  Mesh *m = mesh::makeUVSphere(24, 32, 1.0f);
+  ElimRun opt;
+  opt.eliminate = true;
+  opt.abort = true;
+  remesh::QuantizeStats st = runElim("elim:abort", m, 0.1f, false, true, opt);
+  TASSERT(st.elim_aborted);
+  TASSERT(st.cones_locked > 0);
+  TASSERT(st.solved && st.feasible);
+  TASSERT(st.max_loop_closure < 1e-6);
+  litestl::alloc::Delete<Mesh>(m);
+}
+
+/** Under elimination both rounding strategies round every free cone and pick
+ * integers that close every row exactly, and the incremental solves agree
+ * with a refactor. GREEDY reaches them; DIRECT, which rounds every free
+ * unknown at once off the seamless solve, need not. All four pillow cones
+ * land on Z^2. */
+void testElimRounding()
+{
+  struct Fixture {
+    const char *name;
+    float target;
+    bool plus2, curvature;
+    Mesh *(*make)();
+  };
+  Fixture fixtures[] = {
+      {"elim-round:grid",
+       0.1f,
+       false,
+       false,
+       []() { return mesh::makeGrid(16, 16, 1.0f); }},
+      {"elim-round:cylinder",
+       0.15f,
+       false,
+       true,
+       []() { return mesh::makeCylinder(32, 8, 0.5f, 2.0f, /*capped=*/false); }},
+      {"elim-round:torus",
+       0.1f,
+       false,
+       true,
+       []() { return mesh::makeTorus(48, 32, 1.0f, 0.35f); }},
+      {"elim-round:sphere",
+       0.1f,
+       false,
+       true,
+       []() { return mesh::makeUVSphere(24, 32, 1.0f); }},
+      {"elim-round:pillow", 0.1f, true, false, []() { return makePillow(16, 0.3f); }},
+  };
+  for (Fixture &f : fixtures) {
+    // GREEDY on the local-GS tier, GREEDY on the direct updown path, DIRECT.
+    for (int k = 0; k < 3; k++) {
+      ElimRun opt;
+      opt.eliminate = true;
+      opt.localGs = k == 0;
+      opt.strat =
+          k < 2 ? remesh::RoundingStrategy::GREEDY : remesh::RoundingStrategy::DIRECT;
+      Mesh *m = f.make();
+      remesh::QuantizeStats st = runElim(f.name, m, f.target, f.plus2, f.curvature, opt);
+      TASSERT(!st.elim_aborted);
+      TASSERT(st.solved);
+      TASSERT(st.elim_closure_exact);
+      // Every free cone rounds; a pinned one is on Z^2 through the pin.
+      TASSERT(st.cones_locked >= st.elim_free_cones);
+      TASSERT(st.cones_locked <= st.elim_free_cones + st.elim_pinned);
+      // Updown on the 1e6-penalty system drifts by ~1e-6; a lock missing from
+      // the incremental path would move x by a rounding shift (0.1-0.5).
+      TASSERT(st.elim_solve_check < 1e-4);
+      if (f.plus2) {
+        TASSERT(st.cones_locked == 4);
+      }
+      if (k < 2) {
+        TASSERT(st.feasible);
+        TASSERT(st.max_loop_closure < 1e-6);
+        int nl, offl;
+        coneLatticeDist(m, 1, nl, offl);
+        TASSERT(nl == st.cones_locked && offl == 0);
+      }
+      litestl::alloc::Delete<Mesh>(m);
+    }
+  }
+}
+
+/** Two elimination runs on the same sphere make the same integer decisions. */
+void testElimDeterminism()
+{
+  Mesh *a = mesh::makeUVSphere(24, 32, 1.0f);
+  Mesh *b = mesh::makeUVSphere(24, 32, 1.0f);
+  ElimRun opt;
+  opt.eliminate = true;
+  remesh::QuantizeStats sa = runElim("elim-det:a", a, 0.1f, false, true, opt);
+  remesh::QuantizeStats sb = runElim("elim-det:b", b, 0.1f, false, true, opt);
+  TASSERT(sa.iters == sb.iters);
+  TASSERT(sa.cones_locked == sb.cones_locked);
+  TASSERT(sa.cone_shift_sum == sb.cone_shift_sum);
+  TASSERT(sa.max_integer_residual == sb.max_integer_residual);
+  TASSERT(sa.parametrization_folds == sb.parametrization_folds);
+  BuiltinAttr<litestl::math::int2, ".remesh.e.translation_q", AttrFlag::TEMP> ta, tb;
+  ta.ensure(a->e.attrs);
+  tb.ensure(b->e.attrs);
+  int diffs = 0;
+  for (int e : a->e) {
+    if (ta[e][0] != tb[e][0] || ta[e][1] != tb[e][1]) {
+      diffs++;
+    }
+  }
+  TASSERT(diffs == 0);
+  litestl::alloc::Delete<Mesh>(a);
+  litestl::alloc::Delete<Mesh>(b);
+}
+
+/** With a starved penalty ramp the map misses integrality under elimination
+ * too, but its integer targets still close every row. */
+void testElimOverConstrained()
+{
+  Mesh *t = mesh::makeTorus(48, 32, 1.0f, 0.35f);
+  ElimRun opt;
+  opt.eliminate = true;
+  opt.maxLambda = 1e-3;
+  remesh::QuantizeStats st = runElim("elim:overconstrained", t, 0.1f, false, true, opt);
+  TASSERT(st.solved);
+  TASSERT(!st.feasible);
+  TASSERT(std::isfinite(st.max_integer_residual));
+  TASSERT(st.elim_closure_exact);
+  litestl::alloc::Delete<Mesh>(t);
+}
+
+/** GREEDY forced to round two sides of one branch to integers that disagree
+ * leaves a dislocation; elimination rounds the branch as one unknown. */
+void testElimSplitChain()
+{
+  Mesh *a = mesh::makeUVSphere(24, 32, 1.0f);
+  Mesh *b = mesh::makeUVSphere(24, 32, 1.0f);
+  ElimRun greedy;
+  greedy.splitChain = true;
+  ElimRun elim;
+  elim.eliminate = true;
+  elim.splitChain = true;
+  remesh::QuantizeStats sg = runElim("elim-split:greedy", a, 0.1f, false, true, greedy);
+  remesh::QuantizeStats se = runElim("elim-split:elim", b, 0.1f, false, true, elim);
+  TASSERT(sg.closure_rows_violated > 0);
+  TASSERT(!sg.elim_closure_exact);
+  TASSERT(se.elim_closure_exact);
+  TASSERT(se.closure_rows_violated == 0);
+  litestl::alloc::Delete<Mesh>(a);
+  litestl::alloc::Delete<Mesh>(b);
+}
+
 } // namespace
 
 int main()
@@ -575,5 +886,11 @@ int main()
   testConeLatticePillow();
   testConeLatticeDeterminism();
   testConeLatticeDirect();
+  testElimination();
+  testElimAbort();
+  testElimRounding();
+  testElimDeterminism();
+  testElimOverConstrained();
+  testElimSplitChain();
   return retval;
 }
