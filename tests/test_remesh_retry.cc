@@ -12,6 +12,8 @@
 //    max_attempts; max_attempts=1 must cap the loop at the initial run.
 //  - Ranking: an attempt whose quantization is infeasible loses to every
 //    feasible one, whatever its folds, inversions or singularities.
+//  - Escalation: an infeasible attempt with every other metric under its limit
+//    goes straight to coarser_target, once.
 #include "test_util.h"
 
 #include "litestl/math/vector.h"
@@ -274,6 +276,38 @@ void testRetryRanksInfeasibleLast()
   TASSERT(remesh::detail::retryBetter(trail[0], failed));
 }
 
+/** An infeasible attempt with folds, poles, edge ratio and odd residuals all
+ * under their limits must still escalate, straight to coarser_target. */
+void testRetryEscalatesInfeasible()
+{
+  using Attempt = remesh::RemeshRunReport::RetryAttempt;
+  remesh::RemeshParams cur;
+  cur.target_edge_length = 0.0f;
+  cur.target_quad_count = 15000;
+  remesh::RemeshRunReport rep;
+  rep.solve_faces = 100000;
+  rep.quad_count_actual = 15000;
+  Attempt last;
+  last.success = true;
+  last.quantize_feasible = true;
+  last.parametrization_folds = 10;
+  last.num_singularities = 100;
+  last.odd_residuals = 0;
+  last.max_adjacent_edge_ratio = 2.0f;
+
+  remesh::detail::RetryLadder used;
+  TASSERT(remesh::detail::escalateParams(cur, used, last, rep) == nullptr);
+
+  last.quantize_feasible = false;
+  const char *rung = remesh::detail::escalateParams(cur, used, last, rep);
+  TASSERT(rung != nullptr && std::strcmp(rung, "coarser_target") == 0);
+  TASSERT(used.coarser_target && !used.field_smoothness);
+  TASSERT(cur.target_quad_count == 10500);
+
+  // The rung fires once; a second infeasible attempt with nothing else wrong stops.
+  TASSERT(remesh::detail::escalateParams(cur, used, last, rep) == nullptr);
+}
+
 } // namespace
 
 int main()
@@ -283,5 +317,6 @@ int main()
   testRetryFailureLadder();
   testRetryAttemptCap();
   testRetryRanksInfeasibleLast();
+  testRetryEscalatesInfeasible();
   return retval;
 }

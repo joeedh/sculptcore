@@ -145,7 +145,9 @@ summary. Default attempts = 1 (today's behavior) unless `auto_retry` is on.
   retry driver around the renamed static `quadRemeshAttempt`;
   `auto_retry=false` (default) → exactly one legacy call, corpus
   byte-identical. Escalation rungs fire at most once each, metric-driven off
-  the previous attempt's report: noisy folds → `field_smoothness` ×2; pole
+  the previous attempt's report: an infeasible quantization → coarser target,
+  ahead of every other rule (added 2026-12-07; field-side rungs do not address
+  sides left off their integers); noisy folds → `field_smoothness` ×2; pole
   count → `curvature_smooth_iters` + `singularity_cancel`; size cliff
   (`max_adjacent_edge_ratio > 4`) → `density_gradation` ×0.6 (then 0.3) +
   `auto_density`; folds still noisy → `pre_remesh`; odd residuals > 2 →
@@ -153,7 +155,11 @@ summary. Default attempts = 1 (today's behavior) unless `auto_retry` is on.
   ladder (smoothness → pre-remesh → coarser). Winner by lexicographic
   (success, `quantize_feasible`, folds, inverted, singularities); feasibility
   was added 2026-12-07, after fox seed 5 kept an infeasible initial attempt over
-  a feasible coarser-target one. The full trail (escalation name,
+  a feasible coarser-target one. With the cone lattice on, fox seed 5 at the gate
+  configuration now escalates its infeasible initial attempt (141 folds, 612
+  singularities) straight to a 10,500-quad target, which is feasible (149
+  folds, 543 singularities, 9 inverted) and wins; the third attempt
+  (`curvature_smooth`) is infeasible with 1,214 folds. The full trail (escalation name,
   per-attempt metrics, `from_original`, trail cap 8) lands in
   `RemeshRunReport.attempts[]` and the manifest `run.retry` block. Every
   attempt restarts from the original input. gtest `test_remesh_retry.cc`.

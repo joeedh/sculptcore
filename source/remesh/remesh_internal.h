@@ -56,4 +56,22 @@ float countDerivedLength(mesh::Mesh &m, int target_quads, bool use_density);
 bool retryBetter(const RemeshRunReport::RetryAttempt &a,
                  const RemeshRunReport::RetryAttempt &b);
 
+/** Records which retry rungs have fired; each fires at most once per run. */
+struct RetryLadder {
+  bool field_smoothness = false;
+  bool curvature_smooth = false;
+  bool density_gradation = false;
+  bool pre_remesh = false;
+  bool coarser_target = false;
+};
+
+/** Picks the next retry rung from the last attempt's outcome. Mutates @p cur and
+ * returns the rung tag, or nullptr to stop because the result is acceptable or
+ * the ladder is spent. An infeasible quantization goes to coarser_target before
+ * any other rule. Defined in remesh.cc. */
+const char *escalateParams(RemeshParams &cur,
+                           RetryLadder &used,
+                           const RemeshRunReport::RetryAttempt &last,
+                           const RemeshRunReport &rep);
+
 } // namespace sculptcore::remesh::detail

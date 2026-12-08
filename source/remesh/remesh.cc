@@ -503,14 +503,6 @@ static mesh::Mesh *quadRemeshAttempt(mesh::Mesh &input,
  * the rules read the previous attempt's report and bump exactly one knob. */
 namespace {
 
-struct RetryLadder {
-  bool field_smoothness = false;
-  bool curvature_smooth = false;
-  bool density_gradation = false;
-  bool pre_remesh = false;
-  bool coarser_target = false;
-};
-
 void coarsenTarget(RemeshParams &cur)
 {
   if (cur.target_edge_length > 0.0f) {
@@ -567,10 +559,8 @@ bool retryBetter(const RemeshRunReport::RetryAttempt &a,
 
 } // namespace detail
 
-namespace {
+namespace detail {
 
-/* Pick the next escalation from the last attempt's outcome: mutate `cur` and
- * return the rung tag, or nullptr to stop (result acceptable / ladder spent). */
 const char *escalateParams(RemeshParams &cur,
                            RetryLadder &used,
                            const RemeshRunReport::RetryAttempt &last,
@@ -583,6 +573,13 @@ const char *escalateParams(RemeshParams &cur,
   const int pole_denom =
       rep.quad_count_actual > 0 ? rep.quad_count_actual : cur.target_quad_count;
 
+  // An infeasible quantization leaves sides off their integers, which no
+  // field-side rung addresses; a coarser target re-rounds with more slack.
+  if (last.success && !last.quantize_feasible && !used.coarser_target) {
+    used.coarser_target = true;
+    coarsenTarget(cur);
+    return "coarser_target";
+  }
   if (noisy_folds && !used.field_smoothness) {
     used.field_smoothness = true;
     cur.field_smoothness *= 2.0f;
@@ -635,7 +632,7 @@ const char *escalateParams(RemeshParams &cur,
   return nullptr;
 }
 
-} // namespace
+} // namespace detail
 
 mesh::Mesh *QuadRemesh(mesh::Mesh &input,
                        const RemeshParams &params,
@@ -650,7 +647,7 @@ mesh::Mesh *QuadRemesh(mesh::Mesh &input,
   const int cap = std::clamp(params.max_attempts, 1, RemeshRunReport::MAX_RETRY_ATTEMPTS);
   RemeshParams cur = params;
   cur.auto_retry = false;
-  RetryLadder used;
+  detail::RetryLadder used;
   const char *escalation = "initial";
 
   RemeshRunReport::RetryAttempt trail[RemeshRunReport::MAX_RETRY_ATTEMPTS];
@@ -676,7 +673,7 @@ mesh::Mesh *QuadRemesh(mesh::Mesh &input,
     if (n >= cap) {
       break;
     }
-    escalation = escalateParams(cur, used, trail[idx], rep);
+    escalation = detail::escalateParams(cur, used, trail[idx], rep);
     if (!escalation) {
       break;
     }
