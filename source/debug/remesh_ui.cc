@@ -435,6 +435,10 @@ void RemeshUi::drawPanel()
   ImGui::Checkbox("cone lock +2", &P.quant_cone_lock_plus2);
   tip("With cone lattice on, also lock the valence-2 (index +2) cones. The "
       "extractor has no doublets, so these are left free by default.");
+  ImGui::Checkbox("eliminate closure", &P.quant_eliminate);
+  tip("Round only cone positions and the cut's free cycles, and derive every "
+      "seam translation from them, so the integers always close. Implies the "
+      "cone lattice.");
   ImGui::Checkbox("reproject", &P.reproject);
   tip("Snap the extracted quad mesh back onto the input surface so it matches "
       "the original shape. Off leaves it on the (smoother) solve surface.");

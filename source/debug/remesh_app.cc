@@ -352,6 +352,8 @@ bool RemeshApp::runRemesh(std::string &err)
       argb(params.quant_cone_lattice),
       "--cone-lock-plus2",
       argb(params.quant_cone_lock_plus2),
+      "--quant-eliminate",
+      argb(params.quant_eliminate),
       "--reproject",
       argb(params.reproject),
       "--cap-odd",
@@ -768,6 +770,7 @@ std::string RemeshApp::handleCommand(const std::string &line)
       << "quant_local_untangle_iters=" << params.quant_local_untangle_iters << "\n"
       << "quant_cone_lattice=" << int(params.quant_cone_lattice) << "\n"
       << "quant_cone_lock_plus2=" << int(params.quant_cone_lock_plus2) << "\n"
+      << "quant_eliminate=" << int(params.quant_eliminate) << "\n"
       << "reproject=" << int(params.reproject) << "\n"
       << "cap_odd_holes=" << int(params.cap_odd_holes) << "\n"
       << "smooth_iterations=" << params.smooth_iterations << "\n"
@@ -866,6 +869,8 @@ std::string RemeshApp::handleCommand(const std::string &line)
       params.quant_cone_lattice = iv != 0;
     } else if (name == "quant_cone_lock_plus2") {
       params.quant_cone_lock_plus2 = iv != 0;
+    } else if (name == "quant_eliminate") {
+      params.quant_eliminate = iv != 0;
     } else if (name == "reproject") {
       params.reproject = iv != 0;
     } else if (name == "cap_odd_holes") {

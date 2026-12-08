@@ -133,6 +133,7 @@ bool writeManifest(const char *path,
       f, "    \"quant_local_untangle_iters\": %d,\n", p.quant_local_untangle_iters);
   std::fprintf(f, "    \"quant_cone_lattice\": %s,\n", jb(p.quant_cone_lattice));
   std::fprintf(f, "    \"quant_cone_lock_plus2\": %s,\n", jb(p.quant_cone_lock_plus2));
+  std::fprintf(f, "    \"quant_eliminate\": %s,\n", jb(p.quant_eliminate));
   std::fprintf(f, "    \"reproject\": %s,\n", jb(p.reproject));
   std::fprintf(f, "    \"cap_odd_holes\": %s,\n", jb(p.cap_odd_holes));
   std::fprintf(f, "    \"smooth_iterations\": %d,\n", p.smooth_iterations);

@@ -546,25 +546,39 @@ void testQuadRemeshPipeline()
   litestl::alloc::Delete<Mesh>(s);
 
   // The radius-1 sphere at 0.1 leaves two odd cone rims for the cap pass; with
-  // cone locks its cones land on Z^2 and no rim is left to cap.
-  for (bool cl : {false, true}) {
+  // cone locks (arm 1) or elimination (arm 2) its cones land on Z^2 and no rim
+  // is left to cap.
+  for (int arm = 0; arm < 3; arm++) {
     Mesh *s1 = mesh::makeUVSphere(24, 32, 1.0f);
     remesh::RemeshParams p1;
     p1.target_edge_length = 0.1f;
-    p1.quant_cone_lattice = cl;
+    p1.quant_cone_lattice = arm == 1;
+    p1.quant_eliminate = arm == 2;
     remesh::RemeshRunReport rep;
     Mesh *out1 = remesh::QuadRemesh(*s1, p1, nullptr, nullptr, &rep);
     TASSERT(out1 != nullptr);
     if (out1) {
       RemeshReport r = remeshValidate(*out1);
-      report(cl ? "pipeline:sphere-r1-cl" : "pipeline:sphere-r1", r);
+      const char *names[] = {
+          "pipeline:sphere-r1", "pipeline:sphere-r1-cl", "pipeline:sphere-r1-elim"};
+      report(names[arm], r);
       fprintf(stderr,
-              "[pipeline:sphere-r1 cl=%d] holes_capped=%d odd=%d locked=%d\n",
-              int(cl),
+              "[pipeline:sphere-r1 arm=%d] holes_capped=%d odd=%d locked=%d lockset=%d "
+              "unlocked=%d exact=%d feasible=%d int_res=%.3e folds=%d\n",
+              arm,
               rep.extract_stats.holes_capped,
               rep.extract_stats.holes_capped_odd,
-              rep.quantize_stats.cones_locked);
-      TASSERT(rep.extract_stats.holes_capped == (cl ? 0 : 2));
+              rep.quantize_stats.cones_locked,
+              rep.quantize_stats.cones_lockset,
+              rep.quantize_stats.elim_rowless_unlocked,
+              int(rep.quantize_stats.elim_closure_exact),
+              int(rep.quantize_stats.feasible),
+              rep.quantize_stats.max_integer_residual,
+              rep.quantize_stats.parametrization_folds);
+      TASSERT(rep.extract_stats.holes_capped == (arm == 0 ? 2 : 0));
+      if (arm == 2) {
+        TASSERT(rep.quantize_stats.elim_closure_exact);
+      }
       TASSERT(r.all_quad);
       TASSERT(r.manifold);
       TASSERT(r.euler == 2);

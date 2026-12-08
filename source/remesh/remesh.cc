@@ -408,6 +408,7 @@ static mesh::Mesh *quadRemeshAttempt(mesh::Mesh &input,
     qp.local_untangle_iters = params.quant_local_untangle_iters;
   qp.cone_lattice = params.quant_cone_lattice;
   qp.cone_lock_plus2 = params.quant_cone_lock_plus2;
+  qp.eliminate = params.quant_eliminate;
   QuantizeStats qs = computeQuantization(*work, qp);
   bool quantFallback = false;
   if (params.fast_quantize && !params.quantize_direct_rounding && !qs.feasible) {

@@ -127,6 +127,8 @@ void usage()
       "  --local-untangle-iters <int>  M5 Tier-3 local untangle steps (default -1)\n"
       "  --cone-lattice <0|1>    M5 locks every cone to Z^2 before rounding (default 0)\n"
       "  --cone-lock-plus2 <0|1> also lock index +2 cones (default 0)\n"
+      "  --quant-eliminate <0|1> M5 eliminates the closure rows and rounds only cone\n"
+      "                          positions and free cycles (default 0)\n"
       "  --reproject <0|1>       snap output onto input surface (default 1)\n"
       "  --cap-odd <0|1>         close odd holes too, paired all-quad (default 1;\n"
       "                          0 = strict all-quad, odd rims left open)\n"
@@ -273,6 +275,8 @@ int main(int argc, char **argv)
       params.quant_cone_lattice = toBool(next("--cone-lattice"));
     else if (a == "--cone-lock-plus2")
       params.quant_cone_lock_plus2 = toBool(next("--cone-lock-plus2"));
+    else if (a == "--quant-eliminate")
+      params.quant_eliminate = toBool(next("--quant-eliminate"));
     else if (a == "--smooth")
       params.smooth_iterations = std::atoi(next("--smooth"));
     else if (a == "--smooth-strength")

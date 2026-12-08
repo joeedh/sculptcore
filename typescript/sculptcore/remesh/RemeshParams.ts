@@ -33,6 +33,7 @@ export interface RemeshParams {
   quant_local_untangle_iters: int32
   quant_cone_lattice: boolean
   quant_cone_lock_plus2: boolean
+  quant_eliminate: boolean
   reproject: boolean
   cap_odd_holes: boolean
   smooth_iterations: int32

@@ -79,6 +79,13 @@ struct RemeshParams {
   bool quant_cone_lattice = false;
   bool quant_cone_lock_plus2 = false;
 
+  /* M5: eliminate the integer closure rows exactly before rounding, so only
+   * cone positions and the cut's free cycles are rounded and every side
+   * translation is derived (QuantizeParams::eliminate,
+   * plans/quad-closure-elimination). Implies the cone lattice; applies to both
+   * GREEDY and DIRECT rounding. */
+  bool quant_eliminate = false;
+
   /* M6: snap each output vertex back onto the input surface via the BVH
    * closest-point query. Off = leave extracted positions as-is (debugging). */
   bool reproject = true;

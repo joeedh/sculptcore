@@ -96,6 +96,7 @@ function parseArgs(argv) {
     else if (k === '--local-untangle-iters') a.localUntangleIters = parseInt(next(), 10)
     else if (k === '--cone-lattice') a.coneLattice = next() !== '0'
     else if (k === '--cone-lock-plus2') a.coneLockPlus2 = next() !== '0'
+    else if (k === '--quant-eliminate') a.quantEliminate = next() !== '0'
     else if (k === '--cap-odd') a.capOdd = next() !== '0'
     else if (k === '--singularity-cancel-max-sep') a.cancelMaxSep = parseFloat(next())
     else if (k === '--preset') a.preset = next()
@@ -136,6 +137,7 @@ function usage() {
   --local-untangle-iters <int>     M5 Tier-3 local untangle steps (-1 = default)
   --cone-lattice <0|1>             M5 cone locks to Z^2 (quad-cone-lattice plan)
   --cone-lock-plus2 <0|1>          also lock index +2 cones
+  --quant-eliminate <0|1>          M5 closure elimination (round free unknowns only)
   --cap-odd <0|1>                  M6 odd-rim cap (Tier-6 default A/B)
   --singularity-cancel-max-sep <f>  Tier-5 pair-separation gate, quad-edge units
   --preset <name>                  Tier-8b preset bundle for every asset
@@ -289,6 +291,7 @@ function main() {
   if (args.localUntangleIters != null) globalParams['local-untangle-iters'] = args.localUntangleIters
   if (args.coneLattice != null) globalParams['cone-lattice'] = args.coneLattice ? 1 : 0
   if (args.coneLockPlus2 != null) globalParams['cone-lock-plus2'] = args.coneLockPlus2 ? 1 : 0
+  if (args.quantEliminate != null) globalParams['quant-eliminate'] = args.quantEliminate ? 1 : 0
   if (args.capOdd != null) globalParams['cap-odd'] = args.capOdd ? 1 : 0
   if (args.cancelMaxSep != null) globalParams['singularity-cancel-max-sep'] = args.cancelMaxSep
   // The CLI applies --preset in a pre-scan, so flag order is irrelevant:

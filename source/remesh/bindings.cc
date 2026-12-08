@@ -38,6 +38,7 @@ litestl::binding::types::Struct<RemeshParams> *RemeshParams::defineBindings()
   BIND_STRUCT_MEMBER(st, quant_local_untangle_iters);
   BIND_STRUCT_MEMBER(st, quant_cone_lattice);
   BIND_STRUCT_MEMBER(st, quant_cone_lock_plus2);
+  BIND_STRUCT_MEMBER(st, quant_eliminate);
   BIND_STRUCT_MEMBER(st, reproject);
   BIND_STRUCT_MEMBER(st, cap_odd_holes);
   BIND_STRUCT_MEMBER(st, smooth_iterations);
