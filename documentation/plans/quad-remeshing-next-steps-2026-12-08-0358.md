@@ -35,9 +35,16 @@ that list are from memory and were not re-checked.
   pre-remesh output between Windows and Linux flips anime-girl seed 1 from
   feasible to infeasible. Seeds 2 to 5 are feasible on both platforms.
 - M4 integrates the cross field in the least-squares sense (two scalar Poisson
-  solves), so the map inherits whatever curl M3 leaves in the field.
-  `SeamlessParamStats` reports only `min_jacobian`, so no run has counted folds
-  before rounding.
+  solves), so the map folds wherever the field curls. quantize_ilp.h puts that
+  at a few percent of faces on clean input and up to a third on rounded organic
+  shapes.
+- The June Tier-5 A/B on anime-girl (filtering-tiers-5-6.md) measured the raw
+  seamless solve directly:
+  - about 31k to 35k folded faces out of roughly 140k;
+  - 27% of them near a cone pair with cancellation off, and 4% with it on;
+  - 1102 and 739 final folds after the ARAP untangle and the repair tiers.
+  - Most raw folds therefore sit away from cone pairs. These numbers predate the
+    rotation-sense fix, which changed M5's seam transitions at cones.
 
 ## Constraint: no spiraling edge loops
 
@@ -96,20 +103,23 @@ closure was exact on every run.
 5. **Treat single-seed feasibility on anime-girl as unreliable.** Note on the
    corpus entry that seed 1 is infeasible on Windows and feasible on Linux.
    Take baselines from several seeds, per platform.
-6. **Count folds in the M4 seamless map before M5 rounds anything.** Add a count
-   of faces with a non-positive determinant next to `min_jacobian`, and classify
-   each fold by whether it lies within about 1.5 L of a cone cluster.
-   - Folds away from clusters point at field curl, which F1 removes.
-   - Folds at clusters point at the cone set, which B7 and B8 address.
-   - A fold-free M4 map points at the quantizer (section C).
-   - Cost: a diagnostic counter plus a corpus run.
-7. **Run the pipeline at four times the target quad count.** Split the solve
-   mesh 1-to-4 first so that triangles stay finer than cells.
+6. **Re-read the raw seamless fold counts on the fixed pipeline.** M5 already
+   records `seamless_folds` and `seamless_folds_near_pairs` in the manifest's
+   `run.quantize` block. The June numbers above say most raw folds sit away from
+   cone pairs, but they predate the rotation-sense fix.
+   - Folds away from pairs point at field curl, which F1 removes.
+   - Folds at pairs point at the cone set, which B7 and B8 address.
+   - A fold-free raw solve points at the quantizer (section C).
+   - Cost: a corpus run, no code.
+7. **Run the pipeline at four times the target quad count.** The solve mesh has
+   to stay finer than the cells, so pass a matching `--pre-remesh-target` if the
+   automatic target does not refine.
    - If folds, holes and infeasible runs mostly disappear, the failure is cone
      density against resolution, and C5 becomes viable.
    - If they persist, the seamless map is invalid at every resolution, and
      section F comes first.
-   - Cost: a corpus run, plus a uniform split step if the CLI has none.
+   - Cost: settings only. Each run may take hours, because quantize time grows
+     faster than the class count, so use one or two seeds.
 8. **Re-read the rim census with the cone lattice on.** The dual-extraction
    Phase 0 census (the `rims_*` fields of the manifest's `run.extract` block)
    found that 89% of classified rims were `cone_half`. The cone lattice has since
@@ -119,7 +129,8 @@ closure was exact on every run.
 9. **Report genus and the shortest non-contractible loop against L** for each
    corpus mesh. A handle thinner than a few cells forces heavy distortion at the
    target count whatever the cones are. This is a hypothesis about generated
-   assets, and no run has checked it. Cost: small.
+   assets, and no run has checked it. Genus is free from the Euler
+   characteristic. The loop length needs a small tree-cotree routine.
 
 ## B. Fewer cones, or cones spaced at least a cell apart
 
@@ -192,7 +203,9 @@ no-spiral guarantee is unchanged.
      index of +1/2 becomes two valence-3 cones placed at least a cell apart,
      because a single +1/2 cone is a valence-2 vertex.
    - Derive the periods for the chosen set with period flips along dual paths,
-     then run M3's fixed-period Poisson solve.
+     then run M3's fixed-period Poisson solve. `cancelSingularityPairs` already
+     flips periods this way for opposite-sign pairs, under a `max_sep` gate in
+     units of L. Merging same-sign cones and moving a cone are new.
    - After Tier-5, about three quarters of sub-cell clusters carry a net index,
      so they can be merged but not cancelled.
    - Ray 2025 (Figure 22) shows cones that the quantization does not separate
@@ -273,7 +286,7 @@ no-spiral guarantee is unchanged.
      triangles through partial poly-chord collapse, and uses a CP-SAT solver.
    - Long tangled poly-chords would give uneven density (the locking problem
      Luo et al. describe). Nothing here has measured how severe that is.
-   - This depends on A7. Cost: moderate.
+   - This depends on A7. Cost: moderate. The tree has no poly-chord code today.
 
 ## D. Default decisions pending
 
@@ -333,9 +346,15 @@ rounding.
      organic models up to about 50k triangles, and no noisy input.
    - If flips remain, integrate the near-integrable field with a locally
      injective method (the paper suggests Myles et al. 2014).
+   - The quantizer's ARAP untangle and fold-repair tiers exist to repair the
+     folds this would prevent, and they dominate quantize time.
    - Build the fixed-cone solve first. The Newton step is a saddle-point system,
-     which CHOLMOD's Cholesky does not factor, so it needs a sparse LU or a
-     regularized LDLᵀ on native and on WASM.
+     which CHOLMOD's Cholesky does not factor. Eigen's SparseLU is vendored and
+     builds on WASM. The native SuiteSparse build holds only CHOLMOD, so UMFPACK
+     would mean rebuilding the deps cache.
+   - The paper reports about a minute at 50k triangles. The solve should
+     therefore run on the B1 solve mesh, which is about 35k faces on anime-girl
+     against 140k today.
    - The reference implementation is MATLAB, and the supplement holds the
      pseudocode. One web search on 2026-12-08 found no code release.
    - Cost: large.
@@ -359,8 +378,9 @@ rounding.
 2. B1 with its faired variant, then B7. A cone set the lattice can hold helps
    every branch.
 3. Branch on the measurements:
-   - Build F1 if A6 finds folds in the M4 map away from cone clusters, or if A7
-     stays broken at four times the density. F2 is its fallback.
+   - Build F1 if A6 still finds most raw seamless folds away from cone pairs
+     (the June numbers say it will), or if A7 stays broken at four times the
+     density. F2 is its fallback.
    - Prototype C5 if A7 comes back clean, with C4 as the alternative.
 4. C1, only if greedy rounding is still in use after step 3.
 5. B8, once F1 exists.
