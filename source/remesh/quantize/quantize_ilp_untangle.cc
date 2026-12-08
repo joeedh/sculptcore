@@ -75,11 +75,16 @@ void QuantizeSolver::relaxSeamIntegers()
   // endpoint is no freer than a regular one, so only sides whose two endpoints
   // are both on open fans are candidates.
   const bool coneLocks = stats.cones_locked > 0;
+  // Under elimination a move is a unit move of a free unknown with every side
+  // re-derived, so closure holds by construction and no side filter applies.
+  const bool elimMoves = params.eliminate && elim.built && !stats.elim_aborted &&
+                         int(elim.z.size()) == int(elim.unknownCone.size()) &&
+                         elim.z.size() > 0;
   auto feasible = [&](const double *xv) {
     return maxResidual(xv) <= params.integer_tol && (!coneLocks || coneResidual(xv) <= params.integer_tol);
   };
   Vector<char> sideOpen;
-  if (coneLocks) {
+  if (coneLocks && !elimMoves) {
     sideOpen.resize(S);
     for (int s = 0; s < S; s++) {
       int c = m.e.c[g.edge[s]], K;
@@ -122,6 +127,36 @@ void QuantizeSolver::relaxSeamIntegers()
       }
     };
     const float2 moves[4] = {float2(1, 0), float2(-1, 0), float2(0, 1), float2(0, -1)};
+    float2 baseSide(0.0f, 0.0f);
+    // Under elimination: the free unknowns' relation membership and
+    // coefficient, the lock-set cone at each vertex, and the probe state.
+    Vector<int> relOfUnknown, coneOfVert;
+    Vector<GInt> relCoefOfUnknown, probeZ, probeSideT;
+    Vector<float2> baseT, baseK;
+    if (elimMoves) {
+      const int U = int(elim.unknownCone.size());
+      relOfUnknown.resize(U);
+      relCoefOfUnknown.resize(U);
+      for (int u = 0; u < U; u++) {
+        relOfUnknown[u] = -1;
+        relCoefOfUnknown[u] = GInt{};
+      }
+      for (int r = 0; r + 1 < int(elim.relOfs.size()); r++) {
+        for (int t = elim.relOfs[r]; t < elim.relOfs[r + 1]; t++) {
+          relOfUnknown[elim.relUnknown[t]] = r;
+          relCoefOfUnknown[elim.relUnknown[t]] = elim.relCoef[t];
+        }
+      }
+      coneOfVert.resize(int(m.v.capacity()));
+      for (int i = 0; i < int(coneOfVert.size()); i++) {
+        coneOfVert[i] = -1;
+      }
+      for (int i = 0; i < int(coneVert.size()); i++) {
+        coneOfVert[coneVert[i]] = i;
+      }
+      baseT.resize(S);
+      baseK.resize(int(coneK.size()));
+    }
     int curFold = countF();
     Vector<int> foldedFaces;
     Eigen::MatrixXd probeB(N, 4);
@@ -137,42 +172,122 @@ void QuantizeSolver::relaxSeamIntegers()
       for (int i = 0; i < int(foldedFaces.size()); i++) {
         int c0 = m.l.c[m.f.l[foldedFaces[i]]], cc = c0;
         do {
-          int s = g.sideOfEdge[m.c.e[cc]];
-          if (s >= 0 && (!coneLocks || sideOpen[s]) && candSet.insert(s).second) {
-            cand.append(s);
+          if (elimMoves) {
+            // The free branch through this edge and the free cone at this corner.
+            const int s = g.sideOfEdge[m.c.e[cc]];
+            const int ci = coneOfVert[m.c.v[cc]];
+            const int us[2] = {s >= 0 && elim.sideBranch[s] >= 0
+                                   ? elim.branchUnknown[elim.sideBranch[s]]
+                                   : -1,
+                               ci >= 0 ? elim.coneUnknown[ci] : -1};
+            for (int u : us) {
+              if (u >= 0 && candSet.insert(u).second) {
+                cand.append(u);
+              }
+            }
+          } else {
+            int s = g.sideOfEdge[m.c.e[cc]];
+            if (s >= 0 && (!coneLocks || sideOpen[s]) && candSet.insert(s).second) {
+              cand.append(s);
+            }
           }
           cc = m.c.next[cc];
         } while (cc != c0);
       }
       std::sort(cand.data(), cand.data() + cand.size());
+      // Under elimination a candidate is a free unknown. One with a relation
+      // coefficient moves with a partner whose coefficient cancels it, so the
+      // reserved pivot stays put; unpaired ones are dropped.
+      Vector<int> partner;
+      if (elimMoves) {
+        partner.resize(cand.size());
+        Vector<int> openOfRel;
+        openOfRel.resize(int(relOfUnknown.size()) > 0 ? int(elim.relOfs.size()) : 0);
+        for (int r = 0; r < int(openOfRel.size()); r++) {
+          openOfRel[r] = -1;
+        }
+        int w = 0;
+        for (int i = 0; i < int(cand.size()); i++) {
+          const int u = cand[i], r = relOfUnknown[u];
+          if (r < 0) {
+            cand[w] = u;
+            partner[w++] = -1;
+          } else if (gunitp(relCoefOfUnknown[u])) {
+            if (openOfRel[r] < 0) {
+              openOfRel[r] = u;
+            } else {
+              cand[w] = openOfRel[r];
+              partner[w++] = u;
+              openOfRel[r] = -1;
+            }
+          }
+        }
+        cand.resize(w);
+        partner.resize(w);
+      }
+      auto setProbe = [&](int ci, int mi) -> bool {
+        if (!elimMoves) {
+          g.t_int[cand[ci]] = baseSide + moves[mi];
+          return true;
+        }
+        const int u = cand[ci], v = partner[ci];
+        const GInt du = gunit(mi);
+        GInt dv;
+        if (v >= 0) {
+          // c_u du + c_v dv = 0 with c_v a unit.
+          dv = gneg(
+              gmul(gmul(relCoefOfUnknown[u], du), gunit(-gunitExp(relCoefOfUnknown[v]))));
+        }
+        return applyElimMove(u, du, v, dv, probeZ, probeSideT);
+      };
+      auto restoreProbe = [&](int ci) {
+        if (!elimMoves) {
+          g.t_int[cand[ci]] = baseSide;
+          return;
+        }
+        for (int s = 0; s < S; s++) {
+          g.t_int[s] = baseT[s];
+        }
+        for (int i = 0; i < int(coneK.size()); i++) {
+          coneK[i] = baseK[i];
+        }
+      };
       bool anyAccept = false;
       for (int ci = 0; ci < int(cand.size()) && all_solved; ci++) {
-        int s = cand[ci];
-        float2 base_k = g.t_int[s];
+        if (elimMoves) {
+          for (int s = 0; s < S; s++) {
+            baseT[s] = g.t_int[s];
+          }
+          for (int i = 0; i < int(coneK.size()); i++) {
+            baseK[i] = coneK[i];
+          }
+        } else {
+          baseSide = g.t_int[cand[ci]];
+        }
         // All four unit moves solve as one multi-RHS batch against the kept
         // factor (the matrix never changes here); x stays untouched until a
         // move is accepted, so no settle re-solve is needed.
+        bool derived[4];
         for (int mi = 0; mi < 4; mi++) {
-          g.t_int[s] = base_k + moves[mi];
+          derived[mi] = setProbe(ci, mi);
           stats.tier1b_probes++;
           probeRhs(probeCol);
           probeB.col(mi) = probeCol;
         }
-        g.t_int[s] = base_k;
+        restoreProbe(ci);
         if (!solveBatch(probeB)) {
           all_solved = false;
           break;
         }
-        // Each column's residual is measured against its own probe integer at
-        // side s (maxResidual reads g.t_int), exactly like the serial probes.
+        // Each column's residual is measured against its own probe integers
+        // (maxResidual reads g.t_int), exactly like the serial probes.
         const double *xs[4];
         bool feas[4];
         for (int mi = 0; mi < 4; mi++) {
           xs[mi] = probeB.col(mi).data();
-          g.t_int[s] = base_k + moves[mi];
-          feas[mi] = feasible(xs[mi]);
+          feas[mi] = derived[mi] && setProbe(ci, mi) && feasible(xs[mi]);
         }
-        g.t_int[s] = base_k;
+        restoreProbe(ci);
         int nf[4];
         countFolds4(xs, feas, nf);
         int bestM = -1, bestFold = curFold;
@@ -184,7 +299,10 @@ void QuantizeSolver::relaxSeamIntegers()
         }
         if (bestM >= 0) {
           stats.tier1b_accepts++;
-          g.t_int[s] = base_k + moves[bestM];
+          setProbe(ci, bestM);
+          if (elimMoves) {
+            elim.z = probeZ;
+          }
           x = probeB.col(bestM); // == the settle solve: same factor, same RHS
           curFold = bestFold;
           anyAccept = true;

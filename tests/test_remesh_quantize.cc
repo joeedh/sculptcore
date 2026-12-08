@@ -24,7 +24,8 @@
 //    integers derived from random free unknowns close every row exactly.
 //    Rounding under elimination closes every row exactly under GREEDY and
 //    DIRECT, a forced split chain dislocates GREEDY but not elimination, and
-//    an aborted build falls back to cone locks.
+//    an aborted build falls back to cone locks. Tier-1b moves free unknowns
+//    under elimination without adding a fold or breaking a row.
 #include "test_util.h"
 
 #include "litestl/math/vector.h"
@@ -573,6 +574,7 @@ struct ElimRun {
   bool abort = false;
   double maxLambda = -1.0;
   bool localGs = true;
+  int seamRelaxIters = -1;
 };
 
 remesh::QuantizeStats runElim(
@@ -592,15 +594,20 @@ remesh::QuantizeStats runElim(
   qp.test_split_chain = opt.splitChain;
   qp.test_elim_abort = opt.abort;
   qp.use_local_gs = opt.localGs;
+  if (opt.seamRelaxIters >= 0) {
+    qp.seam_relax_iters = opt.seamRelaxIters;
+  }
   if (opt.maxLambda > 0.0) {
     qp.max_lambda = opt.maxLambda;
   }
   remesh::QuantizeStats st = remesh::computeQuantization(*m, qp);
   fprintf(stderr,
-          "[%s] rows=%d rowless open=%d mis=%d multi=%d unlocked=%d pinned=%d branches=%d zero=%d "
+          "[%s] rows=%d rowless open=%d mis=%d multi=%d unlocked=%d pinned=%d "
+          "branches=%d zero=%d "
           "junctions=%d free_cones=%d free_branches=%d relations=%d dependent=%d div=%d "
           "row_check=%.3e violated=%d cone_viol=%d exact=%d aborted=%d selftest_fail=%d "
-          "lockset=%d locked=%d solve_check=%.3e derived_gap_max=%.3f pivot_gap_max=%.3f "
+          "lockset=%d locked=%d folds=%d tier1b=%d/%d solve_check=%.3e "
+          "derived_gap_max=%.3f pivot_gap_max=%.3f "
           "int_res=%.3e loop=%.3e solved=%d feasible=%d gs=%d updowns=%d refactors=%d\n",
           name,
           st.elim_rows,
@@ -625,6 +632,9 @@ remesh::QuantizeStats runElim(
           st.elim_selftest_failures,
           st.cones_lockset,
           st.cones_locked,
+          st.parametrization_folds,
+          st.tier1b_accepts,
+          st.tier1b_probes,
           st.elim_solve_check,
           st.elim_derived_gap_max,
           st.elim_pivot_gap_max,
@@ -871,6 +881,52 @@ void testElimSplitChain()
   litestl::alloc::Delete<Mesh>(b);
 }
 
+/** Displaces every vertex radially by a deterministic hash in [-amp, amp]. */
+void addRadialNoise(Mesh *m, float amp)
+{
+  for (int v : m->v) {
+    uint32_t h = uint32_t(v) * 2654435761u;
+    h ^= h >> 15;
+    h *= 2246822519u;
+    h ^= h >> 13;
+    float t = float(h & 0xffff) / 65535.0f * 2.0f - 1.0f;
+    litestl::math::float3 p = m->v.co[v];
+    float len = p.length();
+    if (len > 0.0f) {
+      float k = 1.0f + amp * t / len;
+      m->v.co[v] = litestl::math::float3(p[0] * k, p[1] * k, p[2] * k);
+    }
+  }
+  m->recalc_normals();
+}
+
+/** Tier-1b under elimination moves free unknowns: on a noisy sphere it probes,
+ * never adds a fold, and leaves every row closed. */
+void testElimTier1b()
+{
+  Mesh *a = mesh::makeUVSphere(36, 48, 2.0f);
+  Mesh *b = mesh::makeUVSphere(36, 48, 2.0f);
+  addRadialNoise(a, 0.02f);
+  addRadialNoise(b, 0.02f);
+  ElimRun off;
+  off.eliminate = true;
+  off.seamRelaxIters = 0;
+  ElimRun on;
+  on.eliminate = true;
+  remesh::QuantizeStats so = runElim("elim-1b:off", a, 0.1f, false, true, off);
+  remesh::QuantizeStats sn = runElim("elim-1b:on", b, 0.1f, false, true, on);
+  TASSERT(so.tier1b_probes == 0);
+  TASSERT(sn.tier1b_probes > 0);
+  TASSERT(sn.parametrization_folds <= so.parametrization_folds);
+  if (sn.tier1b_accepts > 0) {
+    TASSERT(sn.parametrization_folds < so.parametrization_folds);
+  }
+  TASSERT(sn.elim_closure_exact);
+  TASSERT(sn.feasible == so.feasible);
+  litestl::alloc::Delete<Mesh>(a);
+  litestl::alloc::Delete<Mesh>(b);
+}
+
 } // namespace
 
 int main()
@@ -892,5 +948,6 @@ int main()
   testElimDeterminism();
   testElimOverConstrained();
   testElimSplitChain();
+  testElimTier1b();
   return retval;
 }

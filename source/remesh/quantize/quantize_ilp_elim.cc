@@ -1194,6 +1194,7 @@ void QuantizeSolver::roundEliminated()
     for (int s = 0; s < S; s++) {
       lockSide(s, sideT[s]);
     }
+    E.z = z;
   } else {
     // Unreachable unless the elimination is inconsistent: round what is left
     // so the map stays usable, and report it.
@@ -1222,6 +1223,30 @@ void QuantizeSolver::roundEliminated()
   stats.round_refactor_ms = refactor_acc - snap_refactor;
   stats.round_updown_ms = updown_acc - snap_updown;
   stats.round_backsolve_ms = backsolve_acc - snap_backsolve;
+}
+
+bool QuantizeSolver::applyElimMove(
+    int u, GInt du, int v, GInt dv, Vector<GInt> &zt, Vector<GInt> &sideT)
+{
+  const ElimGraph &E = elim;
+  zt = E.z;
+  zt[u] = gadd(zt[u], du);
+  if (v >= 0) {
+    zt[v] = gadd(zt[v], dv);
+  }
+  if (!deriveElimination(zt, sideT, /*pivots=*/true)) {
+    return false;
+  }
+  for (int s = 0; s < S; s++) {
+    g.t_int[s] = float2(float(sideT[s].a), float(sideT[s].b));
+  }
+  for (int k = 0; k < int(E.unknownCone.size()); k++) {
+    const int ci = E.unknownCone[k];
+    if (ci >= 0) {
+      coneK[ci] = float2(float(zt[k].a), float(zt[k].b));
+    }
+  }
+  return true;
 }
 
 } // namespace sculptcore::remesh::quantize_internal

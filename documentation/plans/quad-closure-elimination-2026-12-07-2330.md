@@ -185,8 +185,10 @@ debug/script_remesh.cc and tools/remesh_corpus.mjs. It is independent of the
 behaviour: a `DIRECT` attempt that falls back to `GREEDY`, each under
 elimination when the flag is set. Elimination implies the cone-lattice
 semantics, so it ignores `quant_cone_lattice`. `RemeshParams` is passed by
-pointer through `Mesh_quadRemesh` (remesh_c_api.cc), so the addon's mirror of
-the struct must learn the new field.
+pointer through `Mesh_quadRemesh` (remesh_c_api.cc), but its hosts build it
+through the binding manager and set fields by name, so a new field needs no
+layout change in the parent repo or the Blender addon. Exposing the flag in the
+app's QuadRemeshOptions is optional.
 
 Under `GREEDY`:
 
@@ -475,6 +477,19 @@ takes 320 rounds and 23.4 s, against 12.0 s of cone locks and rounding on the
 cone-lattice arm. The tau cutoff admits one low-confidence unknown per round
 once the confident ones are spent, so the time budget is at risk. Phase 4
 measures it.
+
+Phase 3 makes Tier-1b move free unknowns under elimination. A candidate is a
+free branch through an edge of a folded face, or a free cone at one of its
+corners. Each probe re-derives every side and cone target from the moved
+unknowns, so the closure rows hold by construction, and solves against the
+kept factor like the per-side probes. An unknown with a nonzero relation
+coefficient moves together with a second fold-adjacent unknown of the same
+relation whose unit coefficient cancels it, so the reserved pivot does not
+move. An unknown with no partner is not probed. On fox seed 5 at the gate
+configuration, Tier-1b ran 284 probes and accepted 9, and folds fell from 103
+to 80 with every row closed. The cone-lattice on arm makes no probe, because
+its open-fan side filter leaves no candidate. On the noisy sphere in
+test_remesh_quantize.cc, folds fall from 237 to 163.
 
 ## Risks and open questions
 

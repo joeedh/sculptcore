@@ -227,6 +227,7 @@ struct ElimGraph {
   Vector<int> coneUnknown, branchUnknown; // inverse maps, -1 when none
   Vector<int> relPivot;                   // [relation] unknown it derives
   Vector<int> pinnedCones;                // lock-set cones held at 0 by a pin
+  Vector<GInt> z;                         // [unknown] rounded values, once rounded
   bool built = false;
 };
 
@@ -292,6 +293,11 @@ struct QuantizeSolver {
    * every side at its derived integer and every lock-set cone with a row on
    * Z^2, and runs the final solve. Replaces lockCones and roundIntegers. */
   void roundEliminated();
+  /** Re-derives every side and cone target from elim.z with unknown u moved by
+   * du and v (when >= 0) by dv, and writes them to g.t_int and coneK. Returns
+   * false when the derivation leaves the integer range. */
+  bool
+  applyElimMove(int u, GInt du, int v, GInt dv, Vector<GInt> &zt, Vector<GInt> &sideT);
   /** Evaluates every row exactly on the side translations sideT and the cone
    * positions in z; returns the number of nonzero rows. */
   int countElimRowViolations(const Vector<GInt> &z, const Vector<GInt> &sideT) const;
