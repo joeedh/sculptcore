@@ -40,4 +40,8 @@ files. The shipped implementation is described in
 - [../quad-closure-elimination-2026-12-07-2330.md](../quad-closure-elimination-2026-12-07-2330.md):
   eliminates M5's loop-closure and cone constraints exactly before rounding, so
   cone positions and the cut's free cycles are the only integers rounded and
-  every side translation is derived. Pressure-tested; not started.
+  every side translation is derived. Built behind `quant_eliminate` (off by
+  default); its Phase 4 gate failed on folds, holes and time.
+- [../quad-remeshing-next-steps-2026-12-08-0358.md](../quad-remeshing-next-steps-2026-12-08-0358.md):
+  candidate next steps after the cone-lattice, elimination, Tier-5 and Tier-9
+  work, with evidence, cost and a suggested order.
