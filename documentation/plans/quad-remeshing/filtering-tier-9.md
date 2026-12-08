@@ -435,5 +435,30 @@ shipped anime-girl entry. Two follow-ups are worth the user's decision:
 - If the cone lattice becomes the default, re-run this A/B, because pre-remesh
   then helps holes, inverted faces and components at a 23% time cost.
 
+**Later on 2026-12-08: the anime-girl entry changed, and the platforms
+diverge.** Commit 1834082 replaced the shipped entry's 0.05 targets with
+`{"target-quads": 15000, "pre-remesh": 1}`, the gate-set configuration. The
+312-quad figures above describe the old entry. Under the new entry, seed 1 is
+feasible on Linux (18,115 quads, 331 folds) and infeasible on a Windows clang
+build (17,511 quads, 345 folds). Both builds use the same remesh source and the
+same 59 parameters. Comparing stage counts locates the first difference:
+
+| stage | Linux | Windows |
+|---|---:|---:|
+| input, triage, pre-remesh input | identical | identical |
+| pre-remesh auto target, iterations | 0.00451236451, 3 | 0.00451236451, 3 |
+| pre-remesh verts / faces out | 64,492 / 130,964 | 64,488 / 130,956 |
+| pre-remesh mean edge out | 0.00423985953 | 0.00424009282 |
+| pre-remesh fold90 out | 767 | 773 |
+| field clutter verts | 1,135 | 1,096 |
+| singularities before cancellation | 1,511 | 1,475 |
+
+The runs part inside pre-remesh's three iterations (its split, collapse, flip
+and smooth loop or the field re-solve between them), upstream of the field
+solve and the quantizer. Floating-point differences between the platforms are
+the likely cause. The divergence was not traced further. Seeds 2–5 are feasible
+on both platforms, so a single-seed feasibility result on this entry is not a
+reliable baseline.
+
 ---
 
