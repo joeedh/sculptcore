@@ -544,6 +544,49 @@ of time, so it was dropped. `quant_eliminate` stays off by default. Two options
 for continuing are re-optimizing the derived branches between batches, and
 bounding junction-tree depth with extra pivots.
 
+## Re-solving between batches (2026-12-08)
+
+Option (a) was to re-solve the continuous system after each batch with the
+eliminated rows substituted, as CoMISo does, so that every derived branch stays
+the least-squares fit to the unknowns fixed so far. The rounding loop already
+does this. After each batch `solveRound` re-solves for the per-class uv
+unknowns, and every side is a difference of those, so the closure rows hold in
+the continuous solution up to the seam penalty. No solver change was made.
+
+Temporary instrumentation in `roundEliminated` checked this on fox and
+anime-girl seed 5 at the gate configuration. For each branch it compared the
+value derived from the current continuous unknowns with the branch's realized
+value, at the moment the branch's last dependency is rounded.
+
+- The derived and realized values agree to a mean of 1.3e-4 (max 3.3e-4) on fox
+  and 0.014 on anime-girl. The continuous solve is already the reduced one.
+- The gap predicted from the rounding errors of that batch alone matches the
+  measured gap to 1e-4 on fox (max 0.045 on anime-girl). The gap is the
+  rounding error of the batch that completes the branch, carried through the
+  branch's coefficients.
+- Most derived sides are fixed in rounds that pick a single cone: 8,336 of
+  9,318 on fox and 25,974 of 27,581 on anime-girl. In those rounds the gap is
+  the cone's distance to its lattice point times |1 − i^K|, which is √2 for a
+  valence-3 or valence-5 cone. The measured ratio is 1.42 on fox and 1.35 on
+  anime-girl, where some single picks are branches with unit coefficients.
+- The snap distance grows during the run. On fox the picked cone is 0.30 from
+  the lattice on average over rounds 10–50 and 0.45 over the last 70 rounds.
+  The re-solve after each pick does not move the remaining cones toward the
+  lattice. The nearest-first order takes the cones that are close first and
+  leaves the far ones for the end.
+
+The mean gap of about 0.5 is therefore set by where the continuous solution
+places the cones, not by a missing re-solve. For a single cone, rounding to the
+nearest lattice point already gives the smallest gap. The cone-lattice
+`GREEDY` arm snaps the same cones by the same distances, and absorbs the shift
+in sides that no longer close, which appears as capped holes. The gap alone
+therefore does not explain why elimination does worse than that arm on open
+holes, components and field deviation.
+
+Stage 1 of the option (a) gate was not run, because there is no change to
+measure. Reducing the gap needs cones placed nearer the lattice before
+rounding, for example by moving cones in the field stage.
+
 ## Risks and open questions
 
 - Derived translations are not rounded to their nearest integer. Each one is
