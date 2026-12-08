@@ -216,6 +216,43 @@ components root at their first pole's face; regression test in
   `RemeshParams` default plus the one diverging surface, the app op's
   `singularityCancel` `BoolProperty` in `litemesh_ops.ts`).
 
+### Pair-separation A/B, max_sep 1.5 vs 2.0 (2026-12-08)
+
+This A/B asks whether widening `singularity_cancel_max_sep` from 1.5 to 2.0
+target edge lengths buys quality. The run used `remesh_cli` through
+`tools/remesh_corpus.mjs` over 28 seed-paired runs (sweep s1, preset s1–3,
+gate s1–5), timed serially. Each seed ran both values with the cone lattice
+off and on, interleaved.
+
+Totals over the 28 runs (1.5 → 2.0):
+
+| metric | cone lattice off | cone lattice on |
+|---|---:|---:|
+| feasible | 27 → 28 | 26 → 26 |
+| poles after cancellation | 7,443 → 6,182 | 7,516 → 6,238 |
+| folds | 2,030 → 2,150 | 3,144 → 3,048 |
+| capped holes | 3,282 → 2,882 | 810 → 778 |
+| open holes | 46 → 51 | 42 → 50 |
+| inverted + degenerate | 56 → 50 | 51 → 48 |
+| components | 63 → 67 | 59 → 61 |
+| field deviation (sum of means, deg) | 120.12 → 119.96 | 134.14 → 135.70 |
+| quantize time (s) | 1,400 → 1,282 | 440 → 412 |
+
+- The wider reach cancels about 17% more poles in both arms, and quantize time
+  falls 6–8%.
+- Open holes rise in both arms (+5 and +8). Anime-girl gets worse in both:
+  with the lattice off its folds go 1,548 → 1,705, inverted + degenerate
+  15 → 20 and components 29 → 34; with the lattice on, inverted + degenerate
+  goes 16 → 25.
+- With the lattice on, field deviation rises on fox-messy (6.65 → 7.21) and
+  anime-girl (5.28 → 5.41).
+- Fox gate seed 5 becomes feasible with the lattice off. No run loses
+  feasibility in either arm.
+
+The default stays at 1.5. Pole cancellation and speed improve at 2.0, but open
+holes regress in both arms, and anime-girl's inverted faces and components
+regress beyond seed noise.
+
 ---
 
 ## Tier 6 — Boundary / thin-part / component policy
