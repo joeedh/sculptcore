@@ -491,6 +491,59 @@ to 80 with every row closed. The cone-lattice on arm makes no probe, because
 its open-fan side filter leaves no candidate. On the noisy sphere in
 test_remesh_quantize.cc, folds fall from 237 to 163.
 
+## Phase 4 result (2026-12-08)
+
+The corpus A/B ran 28 seed-paired runs (sweep s1, preset s1–3, gate s1–5),
+timed serially with one run per arm rather than the median of three. The arms
+were `GREEDY` with the cone lattice off (g0) and on (g1), elimination (el), and
+elimination with the vertex-independence rule (ev). Totals:
+
+| metric | g0 | g1 | el | ev |
+|---|---:|---:|---:|---:|
+| feasible | 27 | 26 | 27 | 27 |
+| folds | 2,030 | 3,144 | 2,531 | 2,530 |
+| capped holes | 3,282 | 810 | 767 | 765 |
+| open holes | 46 | 42 | 53 | 54 |
+| inverted + degenerate | 56 | 51 | 56 | 55 |
+| components | 63 | 59 | 66 | 66 |
+| field deviation (sum of means, deg) | 120.1 | 134.1 | 136.5 | 136.5 |
+| rounding + cone locks (s) | 1,075 | 302 | 708 | 722 |
+| quantize total (s) | 1,378 | 416 | 1,131 | 1,165 |
+| pipeline total (s) | 1,505 | 533 | 1,248 | 1,287 |
+
+Anime-girl drives most of the regression. Under el its open holes are 34
+against 30 and 26, inverted + degenerate 20 against 15 and 16, and components
+36 against 29 and 25. On anime-girl gate seed 5, rounding takes 103 s, of
+which refactors are 82 s, and Tier-1b takes a further 49 s.
+
+Gate verdicts:
+
+- Fox seed 5 is feasible on the first attempt under el and ev, and infeasible
+  under both `GREEDY` arms. Pass.
+- `elim_closure_exact` holds and `elim_aborted` is 0 on all 28 runs. Pass.
+- Anime-girl gate seed 5 is infeasible under el and ev, and feasible under both
+  `GREEDY` arms. The 10× re-solve was not run, so whether it is penalty-limited
+  is open.
+- Open holes, components and field deviation are worse than both `GREEDY` arms.
+  Inverted + degenerate ties g0 and is worse than g1. Capped holes are the only
+  metric better than both. Fail.
+- Rounding plus cone locks takes 708 s against 302 s on g1, and the pipeline is
+  134% slower than g1. Fail.
+- The WASM build links with the Phase 3 code. Pass.
+
+The derived-branch gap, measured when a branch's last dependency is rounded and
+before the re-solve, has a mean of about 0.5 cells on every asset and a maximum
+of 0.8–1.4 cells. A mean of 0.5 is what rounding to a uniformly random integer
+would give, so the rounded free unknowns do not keep the derived translations
+near their continuous values. This matches the risk listed below and is the
+likely source of the extra folds and holes. The per-depth fold binning was not
+run.
+
+The vertex-independence rule changes no metric beyond noise and costs about 3%
+of time, so it was dropped. `quant_eliminate` stays off by default. Two options
+for continuing are re-optimizing the derived branches between batches, and
+bounding junction-tree depth with extra pivots.
+
 ## Risks and open questions
 
 - Derived translations are not rounded to their nearest integer. Each one is
