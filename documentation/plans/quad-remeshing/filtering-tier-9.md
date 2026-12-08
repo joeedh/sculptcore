@@ -325,5 +325,115 @@ conditioned on the min-angle / edge-variance metrics stalling after 9a–9e;
 they did not stall, so it was never built (idea archived for a future
 uniform-tessellation pass).
 
+### Gate 9 re-run on the fixed pipeline (2026-12-08)
+
+The gate was re-run after the Tier-5 pair-separation work, the cone lattice and
+the closure-elimination experiment, to check whether the 2026-06-12 verdict
+still holds. `pre_remesh` and `cone_lattice` stay default-off, and
+`quant_eliminate` is left off because its Phase 4 gate failed.
+
+**Setup.** Each arm pairs `pre_remesh` off and on by seed over 28 runs: the
+sweep set at seed 1 (fandisk, rockerarm and simple-closed, 5 targets each), the
+messy-character preset on fox at seeds 1–3, and the gate set (fox and
+anime-girl at 15,000 target quads) at seeds 1–5. Each pairing runs once with
+the cone lattice off (cl0) and once with it on (cl1). The gate corpus already
+sets `pre_remesh` on fox and anime-girl, so the Phase 4 baseline was the
+pre-remesh-on arm. The "off" cells override it per asset. All 112 cells were
+timed serially in one session. A reused fox cell was first checked to be
+byte-identical to its Phase 4 output, and all cells were then re-timed because
+that check ran 27% slower than it did in Phase 4.
+
+| metric (28 runs) | cl0, pre off | cl0, pre on | cl1, pre off | cl1, pre on |
+|---|---:|---:|---:|---:|
+| feasible | 28 | 27 | 27 | 26 |
+| folds | 1,734 | 2,025 | 3,234 | 3,149 |
+| holes capped | 3,116 | 3,964 | 1,092 | 844 |
+| holes open | 36 | 46 | 53 | 42 |
+| inverted + degenerate | 39 | 50 | 61 | 44 |
+| components | 48 | 63 | 66 | 59 |
+| field deviation (sum of per-asset means, °) | 120.5 | 131.7 | 138.5 | 146.3 |
+| poles | 6,835 | 8,939 | 6,835 | 9,012 |
+| quads | 419,840 | 429,840 | 349,210 | 350,010 |
+| quantize (s) | 1,579 | 1,744 | 505 | 561 |
+| pre-remesh (s) | 0 | 76 | 0 | 74 |
+| pipeline (s) | 1,672 | 1,923 | 588 | 724 |
+
+The infeasible runs are fox gate s5 in both pre-on arms, rockerarm q30000 in
+cl1 with pre-remesh off, and rockerarm q5000 in cl1 with pre-remesh on.
+
+- With the cone lattice off, pre-remesh is worse on every topology count.
+  Folds rise 17%, capped holes 27%, open holes 36 → 46 and components
+  48 → 63, and the pipeline takes 15% longer.
+- With the cone lattice on, pre-remesh helps the topology counts: capped
+  holes −23%, open holes 53 → 42, inverted + degenerate 61 → 44 and components
+  66 → 59, with folds flat. It costs 23% more pipeline time and one
+  more infeasible run, and field deviation is worse.
+- Field deviation is worse with pre-remesh in both arms, although it is
+  measured on a different field mesh in each, so the comparison is approximate.
+- Pre-remesh adds cones, most of all on CAD models. Fandisk goes from 352 to
+  1,180 poles and rockerarm from 338 to 994, which is why quantize time more
+  than doubles on both.
+- Per asset the picture is mixed. Fox gate folds drop (345 → 290 in cl0,
+  950 → 650 in cl1) while anime-girl folds rise (1,185 → 1,548 and
+  1,930 → 2,188).
+
+**Retry-ladder interaction on the messy-character preset.** With the cone
+lattice off, pre-remesh raises the edge ratio of the preset's first attempt on
+fox from 2.9 to about 6.0. That sends the retry ladder through all three rungs,
+and seeds 1 and 3 adopt the `coarser_target` rung (10,500 target quads), so
+they ship about 10,400 quads against 16,936 with pre-remesh off. With the cone
+lattice on, the first attempt wins at every seed and the drop does not occur.
+
+**Sub-cell cone clusters on fox.** The working hypothesis was that pre-remesh
+would coarsen the field mesh until it could no longer host clusters of cones
+closer than one quad cell. The census (fox, 15,000 target quads; "net 0"
+counts clusters whose valence indices cancel) shows that it makes the field
+mesh finer instead. Faces go from 31,321 to about 39,400 and the mean edge
+from 0.0189 to 0.0150. With pre-remesh off, the output does not depend on the
+seed, so s1 and s5 are identical.
+
+| run | cones | clusters < 1 cell | cones in them | net 0 (cones) | 2-hop clusters | cones in them | net 0 (cones) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| pre off, s1 = s5 | 475 | 53 | 150 | 10 (35) | 99 | 312 | 46 (126) |
+| pre on, s1 | 624 | 45 | 139 | 11 (39) | 112 | 321 | 61 (157) |
+| pre on, s5 | 609 | 35 | 114 | 7 (24) | 124 | 332 | 64 (157) |
+
+Pre-remesh removes some sub-cell clusters (53 → 35–45) but adds 134–149 cones
+and more 2-hop clusters. That is a net loss for the quantizer. The cone
+lattice does not change the census, because it acts after the field is fixed.
+It moves holes from capped to folds instead: 213 → 45 capped and 69 → 190
+folds with pre-remesh off.
+
+**Anime-girl's 312 quads on the shipped corpus entry.** The entry asks for a
+0.05 target edge length on an asset of surface area 1.02, which implies about
+408 quads. So the target is read correctly and the count is low by design.
+Pre-remesh at a 0.05 target coarsens the input from 142,723 to 4,527 faces and
+removes a further 28% of the quads (seed 1):
+
+| arm | quads | components | folds | capped / open holes | pipeline |
+|---|---:|---:|---:|---:|---:|
+| cl0, pre off | 432 | 7 | 1,568 | 17 / 5 | 323 s |
+| cl0, pre on | 312 | 3 | 100 | 19 / 3 | 9.2 s |
+| cl1, pre off | 354 | 9 | 3,438 | 15 / 5 | 75 s |
+| cl1, pre on | 224 | 4 | 163 | 6 / 5 | 8.5 s |
+
+On this entry pre-remesh is what makes the asset tractable: it cuts the
+pipeline 35× and folds by an order of magnitude. At 15,000 target quads in the
+gate set it gives no speed-up (1,515 s off and 1,539 s on over five seeds),
+because the automatic pre-remesh target (0.0045) only takes the input from
+142,723 to 130,964 faces.
+
+**Recommendation.** No default changes. `pre_remesh` stays default-off and
+the 2026-06-12 verdict stands. Pre-remesh pays for itself only when its target
+coarsens a dense input well below the quad target's resolution, as on the
+shipped anime-girl entry. Two follow-ups are worth the user's decision:
+
+- The messy-character preset's `pre_remesh` raises the first attempt's edge
+  ratio on fox enough to trip the retry ladder into `coarser_target` under the
+  cone-lattice-off default. Either the preset or the edge-ratio trigger needs
+  adjusting if a 37–39% quad shortfall on this preset is not acceptable.
+- If the cone lattice becomes the default, re-run this A/B, because pre-remesh
+  then helps holes, inverted faces and components at a 23% time cost.
+
 ---
 
