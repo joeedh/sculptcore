@@ -86,6 +86,14 @@ struct RemeshParams {
    * GREEDY and DIRECT rounding. */
   bool quant_eliminate = false;
 
+  /* Cut-graph experiment knobs (CLI only, not bound). quant_cut_mode is a
+   * CutTreeMode (0 = production DFS) seeded by quant_cut_seed. quant_stop_after
+   * is a QuantizeStop: nonzero makes the run return no mesh after that quantizer
+   * stage, with the stats measured so far in the report. */
+  int quant_cut_mode = 0;
+  uint32_t quant_cut_seed = 1u;
+  int quant_stop_after = 0;
+
   /* M6: snap each output vertex back onto the input surface via the BVH
    * closest-point query. Off = leave extracted positions as-is (debugging). */
   bool reproject = true;

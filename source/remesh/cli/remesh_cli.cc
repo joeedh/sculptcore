@@ -129,6 +129,11 @@ void usage()
       "  --cone-lock-plus2 <0|1> also lock index +2 cones (default 0)\n"
       "  --quant-eliminate <0|1> M5 eliminates the closure rows and rounds only cone\n"
       "                          positions and free cycles (default 0)\n"
+      "  --cut-mode <0..4>       cut-graph tree: 0 DFS (default), 1 BFS, 2 shuffled DFS,\n"
+      "                          3 random tree, 4 field-weighted tree\n"
+      "  --cut-seed <uint>       seed for cut modes 2-4 (default 1)\n"
+      "  --quant-stop <0..3>     measurement only: stop after 1 seamless solve, 2 ARAP\n"
+      "                          untangle, 3 rounding; emits no mesh (default 0)\n"
       "  --reproject <0|1>       snap output onto input surface (default 1)\n"
       "  --cap-odd <0|1>         close odd holes too, paired all-quad (default 1;\n"
       "                          0 = strict all-quad, odd rims left open)\n"
@@ -277,6 +282,12 @@ int main(int argc, char **argv)
       params.quant_cone_lock_plus2 = toBool(next("--cone-lock-plus2"));
     else if (a == "--quant-eliminate")
       params.quant_eliminate = toBool(next("--quant-eliminate"));
+    else if (a == "--cut-mode")
+      params.quant_cut_mode = std::atoi(next("--cut-mode"));
+    else if (a == "--cut-seed")
+      params.quant_cut_seed = uint32_t(std::strtoul(next("--cut-seed"), nullptr, 10));
+    else if (a == "--quant-stop")
+      params.quant_stop_after = std::atoi(next("--quant-stop"));
     else if (a == "--smooth")
       params.smooth_iterations = std::atoi(next("--smooth"));
     else if (a == "--smooth-strength")

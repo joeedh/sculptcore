@@ -207,6 +207,24 @@ double QuantizeSolver::coneResidual(const double *xv) const
   return r;
 }
 
+void QuantizeSolver::measureConeGap()
+{
+  double sum = 0.0;
+  stats.cone_gap_n = 0;
+  stats.cone_gap_over_quarter = 0;
+  stats.cone_gap_max = 0.0;
+  for (int i = 0; i < int(coneVert.size()); i++) {
+    const int cl = coneCls[i];
+    double kx, ky;
+    const double d = latticeDist(x[2 * cl + 0], x[2 * cl + 1], kx, ky);
+    stats.cone_gap_n++;
+    stats.cone_gap_over_quarter += d > 0.25 ? 1 : 0;
+    stats.cone_gap_max = std::fmax(stats.cone_gap_max, d);
+    sum += d;
+  }
+  stats.cone_gap_mean = stats.cone_gap_n > 0 ? sum / stats.cone_gap_n : 0.0;
+}
+
 void QuantizeSolver::lockCones()
 {
   Clock::time_point t_phase = Clock::now();

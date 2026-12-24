@@ -37,10 +37,6 @@ bool buildSeamlessSystem(Mesh &m, const SeamlessParamParams &params, SeamlessSys
     computeCrossField(m, cfp);
   }
 
-  // Open all holonomy: cut graph tags .remesh.e.is_cut so the non-cut face
-  // adjacency is a tree.
-  buildCutGraph(m);
-
   const int fcap = int(m.f.capacity());
   const int ecap = int(m.e.capacity());
   const int ccap = int(m.c.capacity());
@@ -84,6 +80,10 @@ bool buildSeamlessSystem(Mesh &m, const SeamlessParamParams &params, SeamlessSys
     out.periodEC[e] = p;
     period[e] = short(p);
   }
+
+  // Open all holonomy: cut graph tags .remesh.e.is_cut so the non-cut face
+  // adjacency is a tree. Runs after the period jumps so FIELD_TREE can read them.
+  buildCutGraph(m, params.cut, &out.periodEC);
 
   // Gauge: BFS the non-cut dual tree, accumulating per-face integer rotations R_f
   // so the cross axes line up. Across a non-cut edge fa->fb, R_fb = R_fa - period.

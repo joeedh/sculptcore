@@ -265,6 +265,15 @@ bool writeManifest(const char *path,
   std::fprintf(f, "      \"residual\": %.9g,\n", qz.max_integer_residual);
   std::fprintf(f, "      \"num_singularities\": %d,\n", qz.num_singularities);
   std::fprintf(f, "      \"spurious_pairs\": %d,\n", qz.spurious_pairs);
+  std::fprintf(f, "      \"stopped_after\": %d,\n", qz.stopped_after);
+  std::fprintf(f, "      \"cut_mode\": %d,\n", p.quant_cut_mode);
+  std::fprintf(f, "      \"cut_seed\": %u,\n", unsigned(p.quant_cut_seed));
+  std::fprintf(f, "      \"param_folds\": %d,\n", qz.parametrization_folds);
+  std::fprintf(f, "      \"min_jacobian\": %.9g,\n", qz.min_jacobian);
+  std::fprintf(f, "      \"cone_gap_n\": %d,\n", qz.cone_gap_n);
+  std::fprintf(f, "      \"cone_gap_over_quarter\": %d,\n", qz.cone_gap_over_quarter);
+  std::fprintf(f, "      \"cone_gap_max\": %.9g,\n", qz.cone_gap_max);
+  std::fprintf(f, "      \"cone_gap_mean\": %.9g,\n", qz.cone_gap_mean);
   std::fprintf(f, "      \"seamless_folds\": %d,\n", qz.seamless_folds);
   std::fprintf(
       f, "      \"seamless_folds_near_pairs\": %d,\n", qz.seamless_folds_near_pairs);

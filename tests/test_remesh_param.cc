@@ -25,6 +25,8 @@
 
 #include <cmath>
 #include <cstdio>
+#include <numeric>
+#include <vector>
 
 test_init;
 
@@ -213,6 +215,141 @@ void testCutGraphSpansComponents()
   litestl::alloc::Delete<Mesh>(m);
 }
 
+bool interiorFaces(Mesh &m, int e, int &fa, int &fb)
+{
+  int c1 = m.e.c[e];
+  if (c1 == ELEM_NONE) {
+    return false;
+  }
+  int c2 = m.c.radial_next[c1];
+  if (c2 == c1 || m.c.radial_next[c2] != c1) {
+    return false;
+  }
+  fa = m.l.f[m.c.l[c1]];
+  fb = m.l.f[m.c.l[c2]];
+  return fa != fb;
+}
+
+int dsuFind(std::vector<int> &p, int a)
+{
+  while (p[a] != a) {
+    p[a] = p[p[a]];
+    a = p[a];
+  }
+  return a;
+}
+
+// Every tree mode must free exactly a dual spanning tree of a connected mesh, so
+// the cut count is the same (V + 2g - 1 on a closed genus-g mesh) for all of them.
+// FIELD_TREE must keep nonzero-period edges out of the tree when zero-period
+// edges already connect every face. Equal seeds must give equal cuts.
+void testCutGraphModes()
+{
+  Mesh *t = mesh::makeTorus(24, 16, 1.0f, 0.35f);
+  t->thawTopo();
+  mesh::triangulateMesh(*t);
+
+  const int fcap = int(t->f.capacity());
+  const int ecap = int(t->e.capacity());
+  litestl::util::Vector<int> period;
+  period.resize(ecap);
+  for (int e = 0; e < ecap; e++) {
+    period[e] = 0;
+  }
+  for (int e : t->e) {
+    period[e] = ((uint32_t(e) * 2654435761u) >> 7) % 24 == 0 ? 1 : 0;
+  }
+
+  // Zero-period edges alone must connect the faces for the FIELD_TREE check to hold.
+  std::vector<int> zp(fcap);
+  std::iota(zp.begin(), zp.end(), 0);
+  for (int e : t->e) {
+    int fa, fb;
+    if (interiorFaces(*t, e, fa, fb) && period[e] == 0) {
+      zp[dsuFind(zp, fa)] = dsuFind(zp, fb);
+    }
+  }
+  int zeroComps = 0;
+  for (int f : t->f) {
+    zeroComps += dsuFind(zp, f) == f ? 1 : 0;
+  }
+  TASSERT(zeroComps == 1);
+
+  const int V = t->v.count;
+  const remesh::CutTreeMode modes[] = {remesh::CutTreeMode::DFS,
+                                       remesh::CutTreeMode::BFS,
+                                       remesh::CutTreeMode::DFS_SHUFFLED,
+                                       remesh::CutTreeMode::RANDOM_TREE,
+                                       remesh::CutTreeMode::FIELD_TREE};
+  std::vector<char> firstCut[2];
+
+  for (remesh::CutTreeMode mode : modes) {
+    remesh::CutGraphParams cgp;
+    cgp.mode = mode;
+    cgp.seed = 7;
+    remesh::CutGraphStats st = remesh::buildCutGraph(*t, cgp, &period);
+
+    BuiltinAttr<bool, ".remesh.e.is_cut", AttrFlag::TEMP> is_cut;
+    is_cut.ensure(t->e.attrs);
+    std::vector<int> parent(fcap);
+    std::iota(parent.begin(), parent.end(), 0);
+    bool acyclic = true;
+    int treeNonzeroPeriod = 0;
+    std::vector<char> cutBits(ecap, 0);
+    for (int e : t->e) {
+      int fa, fb;
+      if (!interiorFaces(*t, e, fa, fb)) {
+        continue;
+      }
+      cutBits[e] = is_cut[e] ? 1 : 0;
+      if (is_cut[e]) {
+        continue;
+      }
+      treeNonzeroPeriod += period[e] != 0 ? 1 : 0;
+      int ra = dsuFind(parent, fa), rb = dsuFind(parent, fb);
+      acyclic = acyclic && ra != rb;
+      parent[ra] = rb;
+    }
+    fprintf(stderr,
+            "[cutmodes] mode=%d tree=%d cut=%d acyclic=%d tree_nonzero_period=%d\n",
+            int(mode),
+            st.num_tree_edges,
+            st.num_cut_edges,
+            int(acyclic),
+            treeNonzeroPeriod);
+    TASSERT(acyclic);
+    TASSERT(st.num_tree_edges == t->f.count - 1);
+    TASSERT(st.num_cut_edges == V + 1); // genus 1: V + 2g - 1
+    if (mode == remesh::CutTreeMode::FIELD_TREE) {
+      TASSERT(treeNonzeroPeriod == 0);
+    }
+
+    if (mode == remesh::CutTreeMode::RANDOM_TREE) {
+      // Same seed repeats; a different seed changes the cut.
+      remesh::buildCutGraph(*t, cgp, &period);
+      bool same = true;
+      for (int e : t->e) {
+        int fa, fb;
+        if (interiorFaces(*t, e, fa, fb)) {
+          same = same && cutBits[e] == (is_cut[e] ? 1 : 0);
+        }
+      }
+      TASSERT(same);
+      cgp.seed = 8;
+      remesh::buildCutGraph(*t, cgp, &period);
+      bool differs = false;
+      for (int e : t->e) {
+        int fa, fb;
+        if (interiorFaces(*t, e, fa, fb)) {
+          differs = differs || cutBits[e] != (is_cut[e] ? 1 : 0);
+        }
+      }
+      TASSERT(differs);
+    }
+  }
+  litestl::alloc::Delete<Mesh>(t);
+}
+
 void testDeterminism()
 {
   Mesh *a = mesh::makeGrid(16, 16, 1.0f);
@@ -254,6 +391,7 @@ int main()
   testCylinderParam();
   testTorusParam();
   testCutGraphSpansComponents();
+  testCutGraphModes();
   testDeterminism();
   return retval;
 }

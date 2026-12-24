@@ -22,6 +22,8 @@
  * (use_density) and the cut graph's .remesh.e.is_cut. Eigen stays out of this
  * header. */
 
+#include "remesh/param/cut_graph.h"
+
 namespace sculptcore::mesh {
 struct Mesh;
 }
@@ -32,6 +34,7 @@ struct SeamlessParamParams {
   float target_edge_length = 0.1f; // world-space target quad spacing
   bool use_density = false;        // scale spacing by 1/sqrt(.remesh.v.density)
   float gauge_eps = 1e-9f;         // Tikhonov shift for solver conditioning
+  CutGraphParams cut;              // how the cut graph's spanning tree is grown
 };
 
 struct SeamlessParamStats {

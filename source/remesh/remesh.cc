@@ -409,6 +409,9 @@ static mesh::Mesh *quadRemeshAttempt(mesh::Mesh &input,
   qp.cone_lattice = params.quant_cone_lattice;
   qp.cone_lock_plus2 = params.quant_cone_lock_plus2;
   qp.eliminate = params.quant_eliminate;
+  qp.cut.mode = CutTreeMode(params.quant_cut_mode);
+  qp.cut.seed = params.quant_cut_seed;
+  qp.stop_after = QuantizeStop(params.quant_stop_after);
   QuantizeStats qs = computeQuantization(*work, qp);
   bool quantFallback = false;
   if (params.fast_quantize && !params.quantize_direct_rounding && !qs.feasible) {
@@ -426,6 +429,19 @@ static mesh::Mesh *quadRemeshAttempt(mesh::Mesh &input,
     report->quantize_fallback = quantFallback;
     report->quantize_stats = qs;
     report->derived_edge_length = L_quad;
+  }
+
+  if (qs.stopped_after != 0) {
+    PROG(100, "failed");
+    if (report) {
+      report->failure_reason = "stopped_after_quantize";
+      report->duration_ms = elapsedMs();
+    }
+    if (pre_full) {
+      alloc::Delete<Mesh>(pre_full);
+    }
+    alloc::Delete<Mesh>(work);
+    return nullptr;
   }
 
   // M6: extract the integer-lattice preimage, then snap onto the input surface.

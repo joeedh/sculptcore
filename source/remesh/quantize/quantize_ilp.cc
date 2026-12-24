@@ -204,6 +204,7 @@ void QuantizeSolver::writeResults()
   stats.solved = all_solved;
   stats.max_integer_residual = residual;
   stats.max_cone_residual = coneResidual();
+  measureConeGap();
   stats.feasible = all_solved && (residual < params.integer_tol) &&
                    stats.max_cone_residual < params.integer_tol;
 
@@ -396,6 +397,7 @@ QuantizeStats computeQuantization(Mesh &m, const QuantizeParams &params)
   spp.target_edge_length = params.target_edge_length;
   spp.use_density = params.use_density;
   spp.gauge_eps = params.gauge_eps;
+  spp.cut = params.cut;
 
   SeamlessSystem sys;
   if (!buildSeamlessSystem(m, spp, sys)) {
@@ -415,9 +417,30 @@ QuantizeStats computeQuantization(Mesh &m, const QuantizeParams &params)
   q.buildElimination();
   q.solveSeamless();
   q.checkElimRealized();
+
+  // Measurement-only early exit: report what the stages so far produced.
+  auto stopHere = [&](QuantizeStop where) {
+    if (params.stop_after != where) {
+      return false;
+    }
+    stats.stopped_after = int(where);
+    q.writeResults();
+    q.releaseSolver();
+    stats.total_ms = msSince(t_total);
+    return true;
+  };
+  if (stopHere(QuantizeStop::SEAMLESS)) {
+    return stats;
+  }
   q.untangleArap();
+  if (stopHere(QuantizeStop::ARAP)) {
+    return stats;
+  }
   q.lockCones();
   q.roundIntegers();
+  if (stopHere(QuantizeStop::ROUND)) {
+    return stats;
+  }
   q.relaxSeamIntegers();
   q.stiffenInjectivity();
   q.reparamFoldPatches();

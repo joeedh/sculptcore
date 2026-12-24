@@ -479,6 +479,8 @@ struct QuantizeSolver {
   /** Max distance from Z^2 over the locked cones' corner classes, read from xv
    * (x when null). */
   double coneResidual(const double *xv = nullptr) const;
+  /** Fills the cone_gap_* stats from the current x. */
+  void measureConeGap();
   /** Counts locked cone pairs within two hops on the same or an adjacent
    * lattice point (L-inf distance <= 1), compared through the transitions. */
   int countCoincidentLocks() const;

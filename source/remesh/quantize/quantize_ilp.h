@@ -21,6 +21,8 @@
  * false — a usable, non-crashing fallback. Writes .remesh.c.uv (updated float2)
  * and .remesh.e.translation_q (int2), both TEMP. */
 
+#include "remesh/param/cut_graph.h"
+
 namespace sculptcore::mesh {
 struct Mesh;
 }
@@ -35,8 +37,20 @@ namespace sculptcore::remesh {
  * ±1 search is its embryonic local form; add it here if it ever pays. */
 enum class RoundingStrategy { GREEDY = 0, DIRECT = 1 };
 
+/** Where computeQuantization returns early with the stats measured so far. The
+ * result is for measurement only: integers are not final and the uv is not an
+ * integer-grid map. */
+enum class QuantizeStop : int {
+  NONE = 0,     // run every stage
+  SEAMLESS = 1, // after the initial real-valued seamless solve
+  ARAP = 2,     // after the ARAP untangle continuation
+  ROUND = 3,    // after cone locks and integer rounding, before any fold repair
+};
+
 struct QuantizeParams {
   float target_edge_length = 0.1f; // world-space target quad spacing
+  CutGraphParams cut;              // cut-graph tree mode (experiment knob)
+  QuantizeStop stop_after = QuantizeStop::NONE;
   bool use_density = false;        // scale spacing by 1/sqrt(.remesh.v.density)
   float gauge_eps = 1e-9f;         // Tikhonov shift for solver conditioning
   double integer_tol = 1e-4;       // max ||t - round(t)|| accepted as integral
@@ -149,6 +163,14 @@ struct QuantizeStats {
   int iters = 0;         // greedy rounding rounds run
   bool solved = false;   // linear solves succeeded
   bool feasible = false; // sides and locked cones within integer_tol (no spirals)
+
+  int stopped_after = 0; // QuantizeStop the run returned at; 0 = ran to the end
+  // Lock-set cones' chart-position distance to the nearest Z^2 point, measured
+  // on the final x (cells). A cone far from a lattice point extracts as a hole.
+  int cone_gap_n = 0;
+  int cone_gap_over_quarter = 0; // cones more than 0.25 cell off the lattice
+  double cone_gap_max = 0.0;
+  double cone_gap_mean = 0.0;
 
   // Tier-5 gate diagnostic, measured on the raw seamless solve: pairs =
   // opposite-index poles within 2 vertex hops; near_pairs = folded faces
