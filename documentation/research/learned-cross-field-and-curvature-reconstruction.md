@@ -507,7 +507,6 @@ given where every edge has exactly two faces (vertex manifoldness was not checke
 | bananna.obj | not listed | 1,467 | 2,930 triangles | closed, genus 0 |
 | bananna_quad_ref.obj | not listed | 194 | 192 quads | closed, genus 0 |
 
-- AnimeGirl2_manifold.obj was staged but not committed when it was measured.
 - The corpus also reserves four entries with no asset yet: raw-scan, thin-clothing,
   holed-face and multi-accessory.
 
