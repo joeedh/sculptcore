@@ -392,6 +392,11 @@ remesh_cli --input <obj> [options]
   --inj-iters <int>       M5 injectivity stiffening rounds (default -1)
   --seam-relax-iters <int>  M5 Tier-1b seam relaxation rounds (default -1)
   --local-untangle-iters <int>  M5 Tier-3 local untangle steps (default -1)
+  --cut-mode <0..4>       cut-graph tree: 0 DFS (default), 1 BFS, 2 shuffled DFS,
+                          3 random tree, 4 field-weighted tree
+  --cut-seed <uint>       seed for cut modes 2-4 (default 1)
+  --quant-stop <0..3>     measurement only: stop after 1 seamless solve, 2 ARAP
+                          untangle, 3 rounding; emits no mesh (default 0)
   --reproject <0|1>       snap output onto input surface (default 1)
   --cap-odd <0|1>         close odd holes too, paired all-quad (default 1)
   --smooth <int>          reprojection smoothing iterations (default 2)
@@ -450,6 +455,10 @@ time), `duration_ms`, and the blocks:
   manifest-only, never in `metrics.csv`), an `extract` sub-block with the
   `ExtractStats` counters (`remesh/extract/quad_extract.h`), and a `stages`
   map of per-stage status (`copy`/`triage`/.../`reproject` → `ok`/`failed`/`skipped`).
+  The `quantize` sub-block also records the cut-graph experiment settings and
+  results: `cut_mode`, `cut_seed`, `stopped_after`, `param_folds`, `min_jacobian`
+  and the cone-gap counters `cone_gap_n`, `cone_gap_over_quarter`, `cone_gap_max`,
+  `cone_gap_mean` (lock-set cones' distance to the nearest lattice point, in cells)
   The `extract` block's hole census counts cones by the lattice class of their
   chart position (`cones_*` for quarter-index cones, `cones_hi_*` for the rest),
   work faces the lattice clip skipped (`skip_*`), and every sized, non-border rim
@@ -482,6 +491,21 @@ and `results.json` (the full per-asset manifests). Assets that don't resolve (th
 node tools/remesh_corpus.mjs            # run every available asset
 node tools/remesh_corpus.mjs --list     # corpus + which assets resolve
 node tools/remesh_corpus.mjs --only simple-closed
+```
+
+### Cut-graph sweep (`tools/cut_graph_sweep.mjs`)
+
+Runs `remesh_cli` per asset under each cut-graph tree mode and writes
+`cut_sweep.csv` plus a table of folds and cone gap per arm. `--cut-mode` and
+`--cut-seed` pick the tree, and `--quant-stop` ends the run after a quantizer stage
+so a measurement does not wait for a full solve. A stopped run reports
+`failure_reason=stopped_after_quantize` and writes no mesh. All three are CLI-only
+and not part of the bound `RemeshParams` surface. Results are in
+[research/2026-12-24-cut-graph-sensitivity-sweep.md](research/2026-12-24-cut-graph-sensitivity-sweep.md).
+
+```
+node tools/cut_graph_sweep.mjs --stop 3 --seeds 3          # corpus assets, 9 arms each
+node tools/cut_graph_sweep.mjs --input X.obj --like anime-girl --arms dfs,field-tree
 ```
 
 ---
