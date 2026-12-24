@@ -10,8 +10,12 @@ The discussion covered four questions:
 3. How to get a trustworthy field on messy meshes that carry no user constraints.
 4. What a learned field predictor would look like.
 
-Related notes: [quad-remeshing-filtering](quad-remeshing-filtering.md) and
-[singularity-merging](singularity-merging.md).
+Related notes:
+
+- [quad-remeshing-filtering](quad-remeshing-filtering.md)
+- [singularity-merging](singularity-merging.md)
+- [curve-network-quad-meshing](curve-network-quad-meshing.md), an interactive tool that
+  fills a user-drawn curve network with quads and needs no cross field
 
 ## 1. Curvature and cross fields
 
@@ -483,6 +487,48 @@ LCQRemesh adds a stage that this design would likely need too:
    singularity pairs.
 2. Trace closed field lines and group them into families.
 3. Enforce the chosen loops as linear constraints in the mixed-integer parameterization.
+
+## 11. Test meshes
+
+### In the repository
+
+Meshes are in tests/assets, and the remesh corpus is defined in tests/corpus/corpus.json.
+The counts below come from the OBJ indices as written, measured on 2026-12-24. Genus is
+given where every edge has exactly two faces (vertex manifoldness was not checked).
+
+| Asset | Corpus name | Vertices | Faces | Topology |
+|---|---|---|---|---|
+| Simple.obj | simple-closed | 1,802 | 3,600 triangles | closed, genus 0 |
+| AnimeGirl2.obj | anime-girl | 73,865 | 148,139 triangles | 17 boundary and 61 non-manifold edges |
+| an-elegant-fox-character.obj | fox | 15,652 | 31,321 triangles | 4 boundary and 13 non-manifold edges |
+| fandisk.obj | fandisk | 6,475 | 12,946 triangles | closed, genus 0 |
+| rockerarm.obj | rockerarm | 10,044 | 20,088 triangles | closed, genus 1 |
+| AnimeGirl2_manifold.obj | not listed | 69,732 | 139,460 triangles | closed, genus 0 |
+| bananna.obj | not listed | 1,467 | 2,930 triangles | closed, genus 0 |
+| bananna_quad_ref.obj | not listed | 194 | 192 quads | closed, genus 0 |
+
+- AnimeGirl2_manifold.obj was staged but not committed when it was measured.
+- The corpus also reserves four entries with no asset yet: raw-scan, thin-clothing,
+  holed-face and multi-accessory.
+
+### Still needed
+
+None of these have been obtained. Section 9 lists sources.
+
+- Artist quad meshes for step 1 of section 8: humans first, then animals and marine
+  models.
+- A subdivision cage with its exported displaced mesh.
+- An asset with semi-sharp creases.
+- A quad mesh with UVs, for the seam measurement in section 5.
+
+### Use for the curve network tool
+
+The tool in [curve-network-quad-meshing](curve-network-quad-meshing.md) can be tried on
+the same assets:
+
+- fandisk for corner classification along sharp creases
+- rockerarm for regions that are not disks
+- AnimeGirl2_manifold for map cost on a dense surface
 
 ## Open questions
 
