@@ -56,6 +56,7 @@ path) and flip `available` to `true` (or delete the flag).
 |-------------------|---------------------|-----------------------------------------------------------|-------------|
 | `simple-closed`   | clean-baseline      | sanity control — any regression here is real              | checked in  |
 | `anime-girl`      | meshy-character     | dense Meshy character; **currently fails extraction** (folds past the gate) — the headline target for later tiers | checked in  |
+| `anime-girl-manifold` | meshy-character | closed genus-0 version of `anime-girl`, without its open and non-manifold edges | checked in |
 | `raw-scan`        | photogrammetry-scan | noisy normals, non-manifold edges, floating speckles       | placeholder |
 | `thin-clothing`   | thin-sheet          | near-coincident double walls folding the cross field       | placeholder |
 | `holed-face`      | holed-organic       | eye/mouth holes + non-manifold fan verts → boundary loops  | placeholder |

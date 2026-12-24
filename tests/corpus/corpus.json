@@ -18,6 +18,14 @@
     },
 
     {
+      "name": "anime-girl-manifold",
+      "asset": "AnimeGirl2_manifold.obj",
+      "category": "meshy-character",
+      "note": "Closed genus-0 version of the anime-girl character (~70k vert). Comparing its row with anime-girl separates failures caused by the open and non-manifold edges from the rest.",
+      "params": { "target-quads": 15000, "pre-remesh": 1 }
+    },
+
+    {
       "name": "fox",
       "asset": "an-elegant-fox-character.obj",
       "category": "meshy-character",

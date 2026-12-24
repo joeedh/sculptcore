@@ -503,7 +503,7 @@ given where every edge has exactly two faces (vertex manifoldness was not checke
 | an-elegant-fox-character.obj | fox | 15,652 | 31,321 triangles | 4 boundary and 13 non-manifold edges |
 | fandisk.obj | fandisk | 6,475 | 12,946 triangles | closed, genus 0 |
 | rockerarm.obj | rockerarm | 10,044 | 20,088 triangles | closed, genus 1 |
-| AnimeGirl2_manifold.obj | not listed | 69,732 | 139,460 triangles | closed, genus 0 |
+| AnimeGirl2_manifold.obj | anime-girl-manifold | 69,732 | 139,460 triangles | closed, genus 0 |
 | bananna.obj | not listed | 1,467 | 2,930 triangles | closed, genus 0 |
 | bananna_quad_ref.obj | not listed | 194 | 192 quads | closed, genus 0 |
 
