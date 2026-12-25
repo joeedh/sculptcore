@@ -2,7 +2,7 @@
 // objects and hand JS bound wrappers. Mesh primitives, spatial-tree
 // construction/serialization, and the VDM store seam.
 
-#include "napi_runtime.h"
+#include "napi_exports.h"
 
 #include <cstdint>
 #include <cstring>
@@ -15,13 +15,13 @@ namespace sculptcore::napi {
 
 using binding::BindingType;
 
-napi_value NapiRuntime::MeshCreateCube(napi_env env, napi_callback_info info)
+napi_value MeshCreateCube(napi_env env, napi_callback_info info)
 {
   size_t argc = 3;
   napi_value argv[3];
   void *data;
   napi_get_cb_info(env, info, &argc, argv, nullptr, &data);
-  NapiRuntime *rt = static_cast<NapiRuntime *>(data);
+  Runtime *rt = static_cast<Runtime *>(data);
 
   int32_t dimen = 0;
   double size = 0.5, sphere = 0.0;
@@ -39,20 +39,19 @@ napi_value NapiRuntime::MeshCreateCube(napi_env env, napi_callback_info info)
     napi_get_undefined(env, &out);
     return out;
   }
-  return rt->instantiate(
-      static_cast<const types::_StructBase *>(st), m, /*owning=*/false);
+  return rt->wrap(static_cast<const types::_StructBase *>(st), m, /*owning=*/false);
 }
 
 // meshMakeUVSphere(rings, segs, radius) -> Mesh. A clean all-quad UV sphere
 // (poles are the only singularities) — the remesh-friendly primitive the host's
 // quad-remesh parity test drives, paralleling MeshCreateCube's wrapping.
-napi_value NapiRuntime::MeshMakeUVSphere(napi_env env, napi_callback_info info)
+napi_value MeshMakeUVSphere(napi_env env, napi_callback_info info)
 {
   size_t argc = 3;
   napi_value argv[3];
   void *data;
   napi_get_cb_info(env, info, &argc, argv, nullptr, &data);
-  NapiRuntime *rt = static_cast<NapiRuntime *>(data);
+  Runtime *rt = static_cast<Runtime *>(data);
 
   int32_t rings = 0, segs = 0;
   double radius = 1.0;
@@ -70,19 +69,18 @@ napi_value NapiRuntime::MeshMakeUVSphere(napi_env env, napi_callback_info info)
     napi_get_undefined(env, &out);
     return out;
   }
-  return rt->instantiate(
-      static_cast<const types::_StructBase *>(st), m, /*owning=*/false);
+  return rt->wrap(static_cast<const types::_StructBase *>(st), m, /*owning=*/false);
 }
 
 // meshMakeGrid(nx, ny, size) -> Mesh. Flat XY quad grid facing +Z (the
 // add-plane primitive), paralleling MeshCreateCube's wrapping.
-napi_value NapiRuntime::MeshMakeGrid(napi_env env, napi_callback_info info)
+napi_value MeshMakeGrid(napi_env env, napi_callback_info info)
 {
   size_t argc = 3;
   napi_value argv[3];
   void *data;
   napi_get_cb_info(env, info, &argc, argv, nullptr, &data);
-  NapiRuntime *rt = static_cast<NapiRuntime *>(data);
+  Runtime *rt = static_cast<Runtime *>(data);
 
   int32_t nx = 0, ny = 0;
   double size = 1.0;
@@ -100,17 +98,16 @@ napi_value NapiRuntime::MeshMakeGrid(napi_env env, napi_callback_info info)
     napi_get_undefined(env, &out);
     return out;
   }
-  return rt->instantiate(
-      static_cast<const types::_StructBase *>(st), m, /*owning=*/false);
+  return rt->wrap(static_cast<const types::_StructBase *>(st), m, /*owning=*/false);
 }
 
-napi_value NapiRuntime::MeshBuildSpatialTree(napi_env env, napi_callback_info info)
+napi_value MeshBuildSpatialTree(napi_env env, napi_callback_info info)
 {
   size_t argc = 4;
   napi_value argv[4];
   void *data;
   napi_get_cb_info(env, info, &argc, argv, nullptr, &data);
-  NapiRuntime *rt = static_cast<NapiRuntime *>(data);
+  Runtime *rt = static_cast<Runtime *>(data);
 
   napi_value out;
   Wrapped *mw = nullptr;
@@ -134,11 +131,10 @@ napi_value NapiRuntime::MeshBuildSpatialTree(napi_env env, napi_callback_info in
     napi_get_undefined(env, &out);
     return out;
   }
-  return rt->instantiate(
-      static_cast<const types::_StructBase *>(st), t, /*owning=*/false);
+  return rt->wrap(static_cast<const types::_StructBase *>(st), t, /*owning=*/false);
 }
 
-napi_value NapiRuntime::SpatialTreeFree(napi_env env, napi_callback_info info)
+napi_value SpatialTreeFree(napi_env env, napi_callback_info info)
 {
   size_t argc = 1;
   napi_value argv[1];
@@ -154,7 +150,7 @@ napi_value NapiRuntime::SpatialTreeFree(napi_env env, napi_callback_info info)
   return undef;
 }
 
-napi_value NapiRuntime::MeshFree(napi_env env, napi_callback_info info)
+napi_value MeshFree(napi_env env, napi_callback_info info)
 {
   size_t argc = 1;
   napi_value argv[1];
@@ -176,7 +172,7 @@ napi_value NapiRuntime::MeshFree(napi_env env, napi_callback_info info)
 // meshTriangulate(mesh) -> void. Fan-triangulates every n-gon in place (the
 // triangulate button / dyntopo-on-quads prep). The caller rebuilds the spatial
 // tree afterwards.
-napi_value NapiRuntime::MeshTriangulate(napi_env env, napi_callback_info info)
+napi_value MeshTriangulate(napi_env env, napi_callback_info info)
 {
   size_t argc = 1;
   napi_value argv[1];
@@ -195,13 +191,13 @@ napi_value NapiRuntime::MeshTriangulate(napi_env env, napi_callback_info info)
 // meshQuadRemesh(mesh, params) -> Mesh. params is a bound RemeshParams struct
 // wrapper. Returns a new non-owning Mesh wrapper (freed via meshFree, like
 // meshCreateCube); the input mesh is left untouched (host snapshots it for undo).
-napi_value NapiRuntime::MeshQuadRemesh(napi_env env, napi_callback_info info)
+napi_value MeshQuadRemesh(napi_env env, napi_callback_info info)
 {
   size_t argc = 2;
   napi_value argv[2];
   void *data;
   napi_get_cb_info(env, info, &argc, argv, nullptr, &data);
-  NapiRuntime *rt = static_cast<NapiRuntime *>(data);
+  Runtime *rt = static_cast<Runtime *>(data);
 
   napi_value out;
   Wrapped *mw = nullptr, *pw = nullptr;
@@ -219,15 +215,14 @@ napi_value NapiRuntime::MeshQuadRemesh(napi_env env, napi_callback_info info)
     napi_get_undefined(env, &out);
     return out;
   }
-  return rt->instantiate(
-      static_cast<const types::_StructBase *>(st), m, /*owning=*/false);
+  return rt->wrap(static_cast<const types::_StructBase *>(st), m, /*owning=*/false);
 }
 
 // meshSerialize(mesh) -> Uint8Array of the versioned, lz4hc-compressed blob.
 // Always copies into a sandbox-internal ArrayBuffer (no zero-copy external view
 // like PointerBytes/VectorView attempt): V8 forbids external buffers in Electron,
 // and the freshly-malloc'd C++ buffer is transient — freed here on the next line.
-napi_value NapiRuntime::MeshSerialize(napi_env env, napi_callback_info info)
+napi_value MeshSerialize(napi_env env, napi_callback_info info)
 {
   size_t argc = 1;
   napi_value argv[1];
@@ -266,7 +261,7 @@ napi_value NapiRuntime::MeshSerialize(napi_env env, napi_callback_info info)
 // meshSerializeRaw(mesh) -> Uint8Array of the uncompressed column payload only
 // (autosave worker frames + lz4-compresses it off-thread). Same copy semantics
 // as MeshSerialize above.
-napi_value NapiRuntime::MeshSerializeRaw(napi_env env, napi_callback_info info)
+napi_value MeshSerializeRaw(napi_env env, napi_callback_info info)
 {
   size_t argc = 1;
   napi_value argv[1];
@@ -304,13 +299,13 @@ napi_value NapiRuntime::MeshSerializeRaw(napi_env env, napi_callback_info info)
 
 // meshDeserialize(bytes) -> a fresh, non-owning Mesh wrapper. Accepts a
 // Uint8Array (what the TS Mesh_deserialize helper passes) or an ArrayBuffer.
-napi_value NapiRuntime::MeshDeserialize(napi_env env, napi_callback_info info)
+napi_value MeshDeserialize(napi_env env, napi_callback_info info)
 {
   size_t argc = 1;
   napi_value argv[1];
   void *data;
   napi_get_cb_info(env, info, &argc, argv, nullptr, &data);
-  NapiRuntime *rt = static_cast<NapiRuntime *>(data);
+  Runtime *rt = static_cast<Runtime *>(data);
   napi_value out;
   napi_get_undefined(env, &out);
   if (argc < 1)
@@ -343,19 +338,18 @@ napi_value NapiRuntime::MeshDeserialize(napi_env env, napi_callback_info info)
   if (!m || !st || st->type != BindingType::Struct) {
     return out;
   }
-  return rt->instantiate(
-      static_cast<const types::_StructBase *>(st), m, /*owning=*/false);
+  return rt->wrap(static_cast<const types::_StructBase *>(st), m, /*owning=*/false);
 }
 
 // vdmStoreNew(resolution, tileSize) -> bound VdmStore wrapper (non-owning; free
 // via vdmStoreFree). Pass <= 0 to keep a VdmStoreParams default.
-napi_value NapiRuntime::VdmStoreNew(napi_env env, napi_callback_info info)
+napi_value VdmStoreNew(napi_env env, napi_callback_info info)
 {
   size_t argc = 2;
   napi_value argv[2];
   void *data;
   napi_get_cb_info(env, info, &argc, argv, nullptr, &data);
-  NapiRuntime *rt = static_cast<NapiRuntime *>(data);
+  Runtime *rt = static_cast<Runtime *>(data);
 
   int32_t resolution = 0, tileSize = 0;
   if (argc >= 1)
@@ -373,11 +367,10 @@ napi_value NapiRuntime::VdmStoreNew(napi_env env, napi_callback_info info)
     napi_get_undefined(env, &out);
     return out;
   }
-  return rt->instantiate(
-      static_cast<const types::_StructBase *>(st), store, /*owning=*/false);
+  return rt->wrap(static_cast<const types::_StructBase *>(st), store, /*owning=*/false);
 }
 
-napi_value NapiRuntime::VdmStoreFree(napi_env env, napi_callback_info info)
+napi_value VdmStoreFree(napi_env env, napi_callback_info info)
 {
   size_t argc = 1;
   napi_value argv[1];
@@ -399,7 +392,7 @@ napi_value NapiRuntime::VdmStoreFree(napi_env env, napi_callback_info info)
 // meshVdmSplatDab(mesh, tree, store, cx,cy,cz, nx,ny,nz, radius, strength,
 // alpha, invert) -> texels touched. Writes tangent-space texels into UV-keyed
 // tiles only — no vertex moves; the caller owns any undo bracket.
-napi_value NapiRuntime::MeshVdmSplatDab(napi_env env, napi_callback_info info)
+napi_value MeshVdmSplatDab(napi_env env, napi_callback_info info)
 {
   size_t argc = 13;
   napi_value argv[13];
@@ -440,7 +433,7 @@ napi_value NapiRuntime::MeshVdmSplatDab(napi_env env, napi_callback_info info)
 // meshVdmSplatDabLogged(mesh, tree, store, meshLog, cx,cy,cz, nx,ny,nz,
 // radius, strength, alpha, invert) -> texels touched. The interactive splat:
 // the store delta rides `meshLog`'s open step as a VdmLogChunk.
-napi_value NapiRuntime::MeshVdmSplatDabLogged(napi_env env, napi_callback_info info)
+napi_value MeshVdmSplatDabLogged(napi_env env, napi_callback_info info)
 {
   size_t argc = 14;
   napi_value argv[14];
@@ -482,7 +475,7 @@ napi_value NapiRuntime::MeshVdmSplatDabLogged(napi_env env, napi_callback_info i
 
 // meshVdmApplyToVerts(mesh, store, clearStore) -> verts moved. X4 VDM ->
 // geometry extraction; caller owns undo snapshots + spatial refresh.
-napi_value NapiRuntime::MeshVdmApplyToVerts(napi_env env, napi_callback_info info)
+napi_value MeshVdmApplyToVerts(napi_env env, napi_callback_info info)
 {
   size_t argc = 3;
   napi_value argv[3];
@@ -504,7 +497,7 @@ napi_value NapiRuntime::MeshVdmApplyToVerts(napi_env env, napi_callback_info inf
 }
 
 // vdmStoreSerialize(store) -> Uint8Array | undefined (v2 store container).
-napi_value NapiRuntime::VdmStoreSerialize(napi_env env, napi_callback_info info)
+napi_value VdmStoreSerialize(napi_env env, napi_callback_info info)
 {
   size_t argc = 1;
   napi_value argv[1];
@@ -538,7 +531,7 @@ napi_value NapiRuntime::VdmStoreSerialize(napi_env env, napi_callback_info info)
 
 // vdmStoreRestoreBlob(store, bytes) -> boolean. Refills an EXISTING store
 // (instance kept — meshlog chunks hold non-owning pointers into it).
-napi_value NapiRuntime::VdmStoreRestoreBlob(napi_env env, napi_callback_info info)
+napi_value VdmStoreRestoreBlob(napi_env env, napi_callback_info info)
 {
   size_t argc = 2;
   napi_value argv[2];
@@ -572,13 +565,13 @@ napi_value NapiRuntime::VdmStoreRestoreBlob(napi_env env, napi_callback_info inf
 
 // vdmStoreDeserialize(bytes) -> bound VdmStore wrapper | undefined. Params
 // (backend/tile size/resolution/Ptex tables) all ride the blob.
-napi_value NapiRuntime::VdmStoreDeserialize(napi_env env, napi_callback_info info)
+napi_value VdmStoreDeserialize(napi_env env, napi_callback_info info)
 {
   size_t argc = 1;
   napi_value argv[1];
   void *data;
   napi_get_cb_info(env, info, &argc, argv, nullptr, &data);
-  NapiRuntime *rt = static_cast<NapiRuntime *>(data);
+  Runtime *rt = static_cast<Runtime *>(data);
   napi_value out;
   napi_get_undefined(env, &out);
   void *bytes = nullptr;
@@ -605,13 +598,12 @@ napi_value NapiRuntime::VdmStoreDeserialize(napi_env env, napi_callback_info inf
     }
     return out;
   }
-  return rt->instantiate(
-      static_cast<const types::_StructBase *>(st), store, /*owning=*/false);
+  return rt->wrap(static_cast<const types::_StructBase *>(st), store, /*owning=*/false);
 }
 
 // vdmLastSplatClamped() -> texelsClamped of this thread's most recent
 // meshVdmSplatDab (the X1 add-a-level prompt signal).
-napi_value NapiRuntime::VdmLastSplatClamped(napi_env env, napi_callback_info)
+napi_value VdmLastSplatClamped(napi_env env, napi_callback_info)
 {
   napi_value out;
   napi_create_int32(env, Vdm_lastSplatClamped(), &out);

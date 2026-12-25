@@ -215,12 +215,9 @@ export class WebGLBatchExecutor {
   }
 
   /**
-   * A bound `Vector` *member* as an array-like (`.length` + numeric index). WASM
-   * member getters already hand back array-like Vectors; the native (N-API)
-   * member getter returns a plain bound-`Vector` instance with no `.length`/`[i]`,
-   * so route it through `getBoundVector` (the `NativeBoundVector` proxy — its
-   * `vectorLength`/`vectorGet` just unwrap the member wrapper). Without this the
-   * native draw loop silently iterates zero commands.
+   * A bound `Vector` as an array-like (`.length` and numeric index). Vector members are
+   * array-like on both backends. A native Vector built by constructor is a bound object,
+   * and `getBoundVector` turns it into a view.
    */
   private vecMember<T>(v: unknown): ArrayLike<T> {
     if (this.wasm.HEAPU8 !== undefined) {

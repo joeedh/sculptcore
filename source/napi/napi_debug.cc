@@ -3,7 +3,7 @@
 // verify native stdout reaches a launched NW.js process, the Crashpad
 // self-test, and the GUI-subsystem stdout redirect workaround.
 
-#include "napi_runtime.h"
+#include "napi_exports.h"
 
 #include <cstdio>
 #include <string>
@@ -13,22 +13,9 @@
 
 namespace sculptcore::napi {
 
-napi_value NapiRuntime::GetMemSize(napi_env env, napi_callback_info info)
-{
-  size_t argc = 1;
-  napi_value argv[1];
-  napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
-  bool includePermanent = false;
-  if (argc >= 1)
-    napi_get_value_bool(env, argv[0], &includePermanent);
-  napi_value out;
-  napi_create_double(env, static_cast<double>(LSTL_GetMemSize(includePermanent)), &out);
-  return out;
-}
-
 // printAllocBlocks(includePermanent) -> void. Dumps every live block to the log
 // sink (the renderer DevTools console, via consoleSink).
-napi_value NapiRuntime::PrintAllocBlocks(napi_env env, napi_callback_info info)
+napi_value PrintAllocBlocks(napi_env env, napi_callback_info info)
 {
   size_t argc = 1;
   napi_value argv[1];
@@ -46,7 +33,7 @@ napi_value NapiRuntime::PrintAllocBlocks(napi_env env, napi_callback_info info)
 // wrapped C++ object. LSTL_FormatBlock returns a raw-heap char* the caller must
 // release; we copy it into a JS string and free it with LSTL_FreeFormatBlocks
 // (the char* deliberately never crosses into JS as a number).
-napi_value NapiRuntime::FormatBlock(napi_env env, napi_callback_info info)
+napi_value FormatBlock(napi_env env, napi_callback_info info)
 {
   size_t argc = 1;
   napi_value argv[1];
@@ -71,7 +58,7 @@ napi_value NapiRuntime::FormatBlock(napi_env env, napi_callback_info info)
 // formatBlocks(printPermanent) -> a string describing every live allocation
 // block (the whole-heap counterpart of formatBlock). Same raw-heap-string /
 // LSTL_FreeFormatBlocks release pattern.
-napi_value NapiRuntime::FormatBlocks(napi_env env, napi_callback_info info)
+napi_value FormatBlocks(napi_env env, napi_callback_info info)
 {
   size_t argc = 1;
   napi_value argv[1];
@@ -94,7 +81,7 @@ napi_value NapiRuntime::FormatBlocks(napi_env env, napi_callback_info info)
 // directly from C++ (not the console.log sink) and flushes, so a headless test
 // can assert whether native-side stdout reaches the launched NW.js process's
 // captured output. Defaults to a fixed marker when called with no argument.
-napi_value NapiRuntime::TestPrint(napi_env env, napi_callback_info info)
+napi_value TestPrint(napi_env env, napi_callback_info info)
 {
   size_t argc = 1;
   napi_value argv[1];
@@ -125,7 +112,7 @@ napi_value NapiRuntime::TestPrint(napi_env env, napi_callback_info info)
 // sculptcore_node, so a minidump carries a native stack symbolicated by the
 // addon's CodeView PDB. Driven by the harness --apptest-crash flag; see
 // documentation/plans/crashpad.md.
-napi_value NapiRuntime::CrashTest(napi_env env, napi_callback_info info)
+napi_value CrashTest(napi_env env, napi_callback_info info)
 {
   (void)info;
   volatile int *sculptcoreCrashTestNullDeref = nullptr;
@@ -140,7 +127,7 @@ napi_value NapiRuntime::CrashTest(napi_env env, napi_callback_info info)
 // plain printf is written to a dead fd and lost; pointing stdout at a launcher-
 // supplied file gives later TestPrint output a real destination the wrapper
 // reads back — the standard Windows GUI-subsystem stdout workaround.
-napi_value NapiRuntime::RedirectStdout(napi_env env, napi_callback_info info)
+napi_value RedirectStdout(napi_env env, napi_callback_info info)
 {
   size_t argc = 1;
   napi_value argv[1];

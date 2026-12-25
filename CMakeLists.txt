@@ -232,6 +232,27 @@ if (NOT BUILD_WASM AND WITH_VULKAN)
   find_package(Vulkan REQUIRED)
 endif()
 
+# litestl builds its N-API runtime (binding_napi) when it finds node_api.h under
+# LITESTL_NODE_API_HEADERS/include. cmake-js supplies the host runtime's headers in
+# another layout, so copy the N-API ones into the layout litestl expects.
+if (DEFINED CMAKE_JS_VERSION)
+  set(_napi_headers "${CMAKE_BINARY_DIR}/node-api-headers")
+  foreach(_name node_api.h node_api_types.h js_native_api.h js_native_api_types.h)
+    set(_found "")
+    foreach(_dir IN LISTS CMAKE_JS_INC)
+      if (EXISTS "${_dir}/${_name}")
+        set(_found "${_dir}/${_name}")
+        break()
+      endif()
+    endforeach()
+    if (NOT _found)
+      message(FATAL_ERROR "${_name} not found in CMAKE_JS_INC (${CMAKE_JS_INC})")
+    endif()
+    configure_file("${_found}" "${_napi_headers}/include/${_name}" COPYONLY)
+  endforeach()
+  set(LITESTL_NODE_API_HEADERS "${_napi_headers}" CACHE PATH "" FORCE)
+endif()
+
 add_subdirectory(extern)
 add_subdirectory(source)
 
@@ -335,14 +356,13 @@ else()
 	  string(REPLACE "/DELAYLOAD:NODE.EXE" "" CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS}")
 
 	  # sculptcore_core pulls in initBindings() + getBindingManager() and links
-	  # every module lib transitively; ${LIB} is listed too to be explicit. The
-	  # raw C N-API entry is in source/napi/. ${CMAKE_JS_SRC} is the Windows
-	  # delay-load hook that rebinds node.exe imports to the host (nw.exe).
+	  # every module lib transitively; ${LIB} is listed too to be explicit.
+	  # binding_napi is litestl's N-API runtime, and source/napi/ holds the entry and
+	  # sculptcore's own exports. ${CMAKE_JS_SRC} is the Windows delay-load hook
+	  # that rebinds node.exe imports to the host (nw.exe).
 	  add_library(sculptcore_node MODULE
 	    source/napi/napi_entry.cc
-	    source/napi/napi_runtime.cc
-	    source/napi/napi_util.cc
-	    source/napi/napi_object_model.cc
+	    source/napi/napi_exports.cc
 	    source/napi/napi_introspection.cc
 	    source/napi/napi_vector_bridge.cc
 	    source/napi/napi_mesh_vdm.cc
@@ -352,7 +372,7 @@ else()
 	    ${CMAKE_JS_SRC})
 	  set_target_properties(sculptcore_node PROPERTIES PREFIX "" SUFFIX ".node")
 	  target_include_directories(sculptcore_node PRIVATE ${CMAKE_JS_INC})
-	  target_link_libraries(sculptcore_node sculptcore_core ${LIB} ${CMAKE_JS_LIB})
+	  target_link_libraries(sculptcore_node sculptcore_core binding_napi ${LIB} ${CMAKE_JS_LIB})
 	  target_compile_definitions(sculptcore_node PRIVATE NAPI_VERSION=8)
 	  if (WIN32)
 	    target_link_options(sculptcore_node PRIVATE "LINKER:/DELAYLOAD:node.exe")

@@ -483,11 +483,11 @@ export interface IWasmInterface extends INeededWasm, IWasmMethods {
    */
   pointerBytes?(bound: SculptHandle, member: string, byteLen: number, byteOffset?: number): Uint8Array | undefined
   /**
-   * Bulk typed-array view/copy of a bound `litestl::util::Vector<T>` (native
-   * backend only — one N-API call instead of per-element `vectorGet`s). WASM
-   * callers index the bound vector member directly.
+   * Bulk typed-array copy of a bound `litestl::util::Vector<T>`, or of `obj`'s Vector
+   * member named `member`. Only the native backend has it, where it replaces one N-API
+   * call per element. WASM callers index the vector directly.
    */
-  vectorFloatView?(vec: SculptHandle): ArrayBufferView | undefined
+  vectorFloatView?(obj: SculptHandle, member?: string): ArrayBufferView | undefined
   /**
    * Native-backend stable identity key for a bound object (its C++ address,
    * never dereferenced). Absent on WASM, which uses the numeric `.ptr`.
@@ -530,7 +530,7 @@ export async function loadWasm(): Promise<IWasmInterface> {
   // Workstream C seam (documentation/plans/native-electron.md). Opt-in via
   // globalThis.__SCULPTCORE_BACKEND === 'native' (e.g. the test harness's
   // `--backend native`); default and the entire browser path are untouched. The
-  // native N-API reflection runtime (source/napi/) backs a real IWasmInterface
+  // native addon (litestl binding/napi plus source/napi/) backs a real IWasmInterface
   // via native factory free-functions (Mesh_createCube, …) and a manager that
   // never reads the WASM linear-memory heap — the litemesh/gpuExecutor paths
   // were de-numbered onto backend-agnostic seams (float3 rings, pointerBytes/

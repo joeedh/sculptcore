@@ -1,10 +1,10 @@
 // Sculpt-layer settings mutators, the Multires engine seam, and the spatial
-// tree's requested-attribute / draw-shader bridge (M5). Strings and JS
-// arrays can't cross the generic method binding (marshalArg), so these route
-// through dedicated extern "C" calls like the Mesh_* factories in
+// tree's requested-attribute / draw-shader bridge (M5). These
+// marshal strings and JS arrays themselves and go through dedicated extern "C"
+// calls like the Mesh_* factories in
 // napi_mesh_vdm.cc.
 
-#include "napi_runtime.h"
+#include "napi_exports.h"
 
 #include <vector>
 
@@ -16,8 +16,7 @@ namespace sculptcore::napi {
 
 using binding::BindingType;
 
-napi_value NapiRuntime::SpatialTreeFillDetailCarrier(napi_env env,
-                                                     napi_callback_info info)
+napi_value SpatialTreeFillDetailCarrier(napi_env env, napi_callback_info info)
 {
   size_t argc = 2;
   napi_value argv[2];
@@ -37,7 +36,7 @@ napi_value NapiRuntime::SpatialTreeFillDetailCarrier(napi_env env,
 
 // meshUpdateFrames(mesh) -> void. Recompute vertex normals + the F3 frames —
 // the splatter's frame prerequisite (call before meshVdmSplatDab).
-napi_value NapiRuntime::MeshUpdateFrames(napi_env env, napi_callback_info info)
+napi_value MeshUpdateFrames(napi_env env, napi_callback_info info)
 {
   size_t argc = 1;
   napi_value argv[1];
@@ -82,7 +81,7 @@ meshLayerMutate(napi_env env, napi_callback_info info, bool hasValue, Fn fn)
 }
 
 // meshLayerSetWeight(mesh, li, weight) -> void.
-napi_value NapiRuntime::MeshLayerSetWeight(napi_env env, napi_callback_info info)
+napi_value MeshLayerSetWeight(napi_env env, napi_callback_info info)
 {
   return meshLayerMutate(env, info, true, [](void *m, int li, double v) {
     Mesh_layerSetWeight(m, li, float(v));
@@ -90,7 +89,7 @@ napi_value NapiRuntime::MeshLayerSetWeight(napi_env env, napi_callback_info info
 }
 
 // meshLayerSetEnabled(mesh, li, enabled) -> void.
-napi_value NapiRuntime::MeshLayerSetEnabled(napi_env env, napi_callback_info info)
+napi_value MeshLayerSetEnabled(napi_env env, napi_callback_info info)
 {
   return meshLayerMutate(env, info, true, [](void *m, int li, double v) {
     Mesh_layerSetEnabled(m, li, v != 0.0 ? 1 : 0);
@@ -98,7 +97,7 @@ napi_value NapiRuntime::MeshLayerSetEnabled(napi_env env, napi_callback_info inf
 }
 
 // meshLayerSetFrozen(mesh, li, frozen) -> void.
-napi_value NapiRuntime::MeshLayerSetFrozen(napi_env env, napi_callback_info info)
+napi_value MeshLayerSetFrozen(napi_env env, napi_callback_info info)
 {
   return meshLayerMutate(env, info, true, [](void *m, int li, double v) {
     Mesh_layerSetFrozen(m, li, v != 0.0 ? 1 : 0);
@@ -107,7 +106,7 @@ napi_value NapiRuntime::MeshLayerSetFrozen(napi_env env, napi_callback_info info
 
 // meshLayerRemove(mesh, li) -> void. Subtracts the layer's contribution and
 // drops its settings row + attribute column (destructive; caller snapshots).
-napi_value NapiRuntime::MeshLayerRemove(napi_env env, napi_callback_info info)
+napi_value MeshLayerRemove(napi_env env, napi_callback_info info)
 {
   return meshLayerMutate(
       env, info, false, [](void *m, int li, double) { Mesh_layerRemove(m, li); });
@@ -115,7 +114,7 @@ napi_value NapiRuntime::MeshLayerRemove(napi_env env, napi_callback_info info)
 
 // meshSetActiveEditLayer(mesh, li) -> int. Make layer li the V2 edit target
 // (-1 clears); enables + pins weight 1. Returns the resulting target index.
-napi_value NapiRuntime::MeshSetActiveEditLayer(napi_env env, napi_callback_info info)
+napi_value MeshSetActiveEditLayer(napi_env env, napi_callback_info info)
 {
   size_t argc = 2;
   napi_value argv[2];
@@ -136,7 +135,7 @@ napi_value NapiRuntime::MeshSetActiveEditLayer(napi_env env, napi_callback_info 
 
 // meshLayerFold(mesh) -> void. Fold the edit target's delta column from
 // evaluated positions (idempotent; no-op without a target).
-napi_value NapiRuntime::MeshLayerFold(napi_env env, napi_callback_info info)
+napi_value MeshLayerFold(napi_env env, napi_callback_info info)
 {
   size_t argc = 1;
   napi_value argv[1];
@@ -155,13 +154,13 @@ napi_value NapiRuntime::MeshLayerFold(napi_env env, napi_callback_info info)
 // multiresNew(cage, levels, leafLimit, depthLimit, gpuTriTarget) -> bound
 // Multires wrapper (non-owning; free via multiresFree). The cage stays owned
 // by the caller and must outlive the stack.
-napi_value NapiRuntime::MultiresNew(napi_env env, napi_callback_info info)
+napi_value MultiresNew(napi_env env, napi_callback_info info)
 {
   size_t argc = 5;
   napi_value argv[5];
   void *data;
   napi_get_cb_info(env, info, &argc, argv, nullptr, &data);
-  NapiRuntime *rt = static_cast<NapiRuntime *>(data);
+  Runtime *rt = static_cast<Runtime *>(data);
   napi_value out;
   napi_get_undefined(env, &out);
 
@@ -184,11 +183,10 @@ napi_value NapiRuntime::MultiresNew(napi_env env, napi_callback_info info)
     }
     return out;
   }
-  return rt->instantiate(
-      static_cast<const types::_StructBase *>(st), mr, /*owning=*/false);
+  return rt->wrap(static_cast<const types::_StructBase *>(st), mr, /*owning=*/false);
 }
 
-napi_value NapiRuntime::MultiresFree(napi_env env, napi_callback_info info)
+napi_value MultiresFree(napi_env env, napi_callback_info info)
 {
   size_t argc = 1;
   napi_value argv[1];
@@ -229,7 +227,7 @@ static napi_value multiresLevelCall(napi_env env, napi_callback_info info, Fn fn
 
 // multiresSetActiveLevel(mr, level) -> the active level after the switch.
 // Slot mesh/tree pointers change — re-fetch via multiresActiveMesh/Tree.
-napi_value NapiRuntime::MultiresSetActiveLevel(napi_env env, napi_callback_info info)
+napi_value MultiresSetActiveLevel(napi_env env, napi_callback_info info)
 {
   return multiresLevelCall(
       env, info, [](void *mr, int level) { return Multires_setActiveLevel(mr, level); });
@@ -237,14 +235,14 @@ napi_value NapiRuntime::MultiresSetActiveLevel(napi_env env, napi_callback_info 
 
 // multiresWriteback(mr, level) -> changed vert count (folds the level's
 // resident edits into the grids store).
-napi_value NapiRuntime::MultiresWriteback(napi_env env, napi_callback_info info)
+napi_value MultiresWriteback(napi_env env, napi_callback_info info)
 {
   return multiresLevelCall(
       env, info, [](void *mr, int level) { return Multires_writeback(mr, level); });
 }
 
 // multiresDownRefit(mr, level) -> changed level-1 vert count.
-napi_value NapiRuntime::MultiresDownRefit(napi_env env, napi_callback_info info)
+napi_value MultiresDownRefit(napi_env env, napi_callback_info info)
 {
   return multiresLevelCall(
       env, info, [](void *mr, int level) { return Multires_downRefit(mr, level); });
@@ -252,16 +250,16 @@ napi_value NapiRuntime::MultiresDownRefit(napi_env env, napi_callback_info info)
 
 // Shared body of multiresActiveMesh/Tree: unwrap (mr), wrap the returned
 // engine pointer as a NON-owning bound object of `structName`.
-napi_value NapiRuntime::multiresActiveView(napi_env env,
-                                           napi_callback_info info,
-                                           const char *structName,
-                                           void *(*fn)(void *))
+static napi_value multiresActiveView(napi_env env,
+                                     napi_callback_info info,
+                                     const char *structName,
+                                     void *(*fn)(void *))
 {
   size_t argc = 1;
   napi_value argv[1];
   void *data;
   napi_get_cb_info(env, info, &argc, argv, nullptr, &data);
-  NapiRuntime *rt = static_cast<NapiRuntime *>(data);
+  Runtime *rt = static_cast<Runtime *>(data);
   napi_value out;
   napi_get_undefined(env, &out);
   Wrapped *w = nullptr;
@@ -275,16 +273,15 @@ napi_value NapiRuntime::multiresActiveView(napi_env env,
   if (!p || !st || st->type != BindingType::Struct) {
     return out;
   }
-  return rt->instantiate(
-      static_cast<const types::_StructBase *>(st), p, /*owning=*/false);
+  return rt->wrap(static_cast<const types::_StructBase *>(st), p, /*owning=*/false);
 }
 
-napi_value NapiRuntime::MultiresActiveMesh(napi_env env, napi_callback_info info)
+napi_value MultiresActiveMesh(napi_env env, napi_callback_info info)
 {
   return multiresActiveView(env, info, "sculptcore::mesh::Mesh", &Multires_activeMesh);
 }
 
-napi_value NapiRuntime::MultiresActiveTree(napi_env env, napi_callback_info info)
+napi_value MultiresActiveTree(napi_env env, napi_callback_info info)
 {
   return multiresActiveView(
       env, info, "sculptcore::spatial::SpatialTree", &Multires_activeTree);
@@ -292,7 +289,7 @@ napi_value NapiRuntime::MultiresActiveTree(napi_env env, napi_callback_info info
 
 // multiresSerializeStore(mr) -> Uint8Array (grids-store blob; copy semantics
 // as MeshSerialize — the V8 sandbox forbids external buffers).
-napi_value NapiRuntime::MultiresSerializeStore(napi_env env, napi_callback_info info)
+napi_value MultiresSerializeStore(napi_env env, napi_callback_info info)
 {
   size_t argc = 1;
   napi_value argv[1];
@@ -326,7 +323,7 @@ napi_value NapiRuntime::MultiresSerializeStore(napi_env env, napi_callback_info 
 
 // multiresCaptureToVdm(mr, store, level) -> texels written. X4 geometry ->
 // VDM capture; caller owns undo snapshots + spatial refresh.
-napi_value NapiRuntime::MultiresCaptureToVdm(napi_env env, napi_callback_info info)
+napi_value MultiresCaptureToVdm(napi_env env, napi_callback_info info)
 {
   size_t argc = 3;
   napi_value argv[3];
@@ -349,7 +346,7 @@ napi_value NapiRuntime::MultiresCaptureToVdm(napi_env env, napi_callback_info in
 
 // multiresRestoreStore(mr, bytes) -> boolean. Replaces the grids store and
 // invalidates all levels; the caller re-sets the active level afterwards.
-napi_value NapiRuntime::MultiresRestoreStore(napi_env env, napi_callback_info info)
+napi_value MultiresRestoreStore(napi_env env, napi_callback_info info)
 {
   size_t argc = 2;
   napi_value argv[2];
@@ -389,12 +386,10 @@ napi_value NapiRuntime::MultiresRestoreStore(napi_env env, napi_callback_info in
 
 // spatialTreeSetRequestedAttrs(tree, count, namesJoined, srcTypes, elemSizes,
 // slots, domains, defaultKinds) -> void. Routes the requested-attr set to the
-// extern "C" bridge (setTreeRequestedAttrs). Strings/JS arrays can't cross the
-// generic method binding (marshalArg has no string/typed-array case), so this
-// reads them directly: the names are one '\n'-joined string, each int field an
+// extern "C" bridge (setTreeRequestedAttrs). It reads its arguments
+// directly: the names are one '\n'-joined string, each int field an
 // Int32Array whose backing pointer we hand straight to C (read-only there).
-napi_value NapiRuntime::SpatialTreeSetRequestedAttrs(napi_env env,
-                                                     napi_callback_info info)
+napi_value SpatialTreeSetRequestedAttrs(napi_env env, napi_callback_info info)
 {
   size_t argc = 8;
   napi_value argv[8];
@@ -450,7 +445,7 @@ napi_value NapiRuntime::SpatialTreeSetRequestedAttrs(napi_env env,
 
 // spatialTreeSetDrawShader(tree, wgsl) -> void. Copies the (possibly large) WGSL
 // string inbound and hands it to the extern "C" bridge.
-napi_value NapiRuntime::SpatialTreeSetDrawShader(napi_env env, napi_callback_info info)
+napi_value SpatialTreeSetDrawShader(napi_env env, napi_callback_info info)
 {
   size_t argc = 2;
   napi_value argv[2];
@@ -476,8 +471,7 @@ napi_value NapiRuntime::SpatialTreeSetDrawShader(napi_env env, napi_callback_inf
 
 // spatialTreeGetMissingAttrSlots(tree) -> number[]. Two-call pattern: query the
 // count, then copy into a temp and build a JS array (advisory; small).
-napi_value NapiRuntime::SpatialTreeGetMissingAttrSlots(napi_env env,
-                                                       napi_callback_info info)
+napi_value SpatialTreeGetMissingAttrSlots(napi_env env, napi_callback_info info)
 {
   size_t argc = 1;
   napi_value argv[1];
@@ -509,8 +503,7 @@ napi_value NapiRuntime::SpatialTreeGetMissingAttrSlots(napi_env env,
 // spatialTreeRefreshRequestedAttrs(tree) -> void. Forces a per-attribute buffer
 // rebuild against the current mesh layers when only the layer set changed (the
 // requested descriptors are byte-identical, so setRequestedAttrs would no-op).
-napi_value NapiRuntime::SpatialTreeRefreshRequestedAttrs(napi_env env,
-                                                         napi_callback_info info)
+napi_value SpatialTreeRefreshRequestedAttrs(napi_env env, napi_callback_info info)
 {
   size_t argc = 1;
   napi_value argv[1];

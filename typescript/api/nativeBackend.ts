@@ -1,26 +1,21 @@
 /**
- * Native (N-API) sculptcore backend loader — Workstream C of
- * documentation/plans/native-electron.md.
+ * Loads the native (N-API) sculptcore addon, `sculptcore_node.node`, which
+ * `make.mjs build node` builds. It is loaded through the Node `require` that the
+ * desktop shell exposes. The browser has no `require`, so `loadNativeAddon` returns
+ * undefined there and the WASM build is used.
  *
- * Loads `sculptcore_node.node` (built by `make.mjs build node`, see
- * source/napi/napi_runtime.{h,cc}) in the Electron renderer via the Node
- * `require` that nodeIntegration exposes. The browser build never has `require`,
- * so this returns `undefined` there and the WASM path is used.
- *
- * This exposes the C++ reflection runtime's surface (construct / structNames /
- * vectorView / …) directly — pointers stay in C++. It is intentionally NOT yet
- * wired as a full drop-in `IWasmInterface` in `wasm.ts`: that needs (a) native
- * factory free-functions (`Mesh_createCube`, `Mesh_buildSpatialTree`, …) which
- * the WASM build provides via Embind glue but the addon does not yet export, and
- * (b) a manager shape that doesn't depend on the WASM linear-memory heap
- * (`HEAPF32`, `_rawAlloc`, …) that `litemesh.ts`/`gpuExecutor.ts` read today.
- * Those are the remaining C tasks (see TODO.md).
+ * The addon's exports come from two places. litestl's binding runtime
+ * (source/litestl/binding/napi) provides `IBindingBackend`: construct, constructWith
+ * and the bound classes. source/napi/ adds sculptcore's engine C API, bulk data reads
+ * and diagnostics. Pointers stay in C++.
  */
+
+import type {IBindingBackend} from '@litestl/typescript-runtime'
 
 /** A bound C++ object. Its pointer never crosses into JS as a number. */
 export type NativeBound = object
 
-export interface NativeAddon {
+export interface NativeAddon extends IBindingBackend {
   version(): string
   bindingCount(): number
   structNames(): string[]
@@ -39,28 +34,9 @@ export interface NativeAddon {
    * brush)). Bound-object args marshal to C++ pointer/reference params.
    */
   constructWith(structName: string, ctorName: string, ...args: unknown[]): NativeBound
-  /**
-   * A fresh owning, empty Vector<SpatialNode*> — the out-param for
-   * SpatialTree.filterNodes and the nodes arg for CommandExecutor.execBrush.
-   * (The specialization can't be looked up by element type, so the addon
-   * recovers it from SpatialTree::leaves()'s return descriptor.)
-   */
-  makeNodeVector(): NativeBound
-  /**
-   * A fresh owning, empty Vector<int> — the out-param for
-   * SpatialTree.castScreenCircle / castScreenRect (recovered from
-   * castScreenCircle's param descriptor, since no method returns it by value).
-   */
-  makeIntVector(): NativeBound
-  /**
-   * A fresh owning, empty Vector<float> — the out-param for
-   * Mesh.edgePathCoords (recovered from that method's param descriptor).
-   */
-  makeFloatVector(): NativeBound
-  /** length (size_) of a bound litestl::util::Vector. */
-  vectorLength(vec: NativeBound): number | undefined
-  /** i-th element of a bound Vector as a bound value/wrapper. */
-  vectorGet(vec: NativeBound, i: number): unknown
+  /** A live array-like view of a bound Vector's elements, or undefined when `vec` is
+   * not a bound Vector. The view does not keep `vec` alive. */
+  vectorItems(vec: NativeBound): ArrayLike<unknown> | undefined
   /** Replace a bound Vector<int>'s contents from a JS array — the JS->C++ fill
    * that makes bound Vectors usable as inputs, not just out-params. See
    * IWasmInterface.setBoundIntVector. */
@@ -68,11 +44,11 @@ export interface NativeAddon {
   /** Vector<float> sibling of intVectorAssign; backs setBoundFloatVector. */
   floatVectorAssign(vec: NativeBound, data: ArrayLike<number>): void
   /**
-   * Typed-array view over a bound Vector's contiguous storage. NOTE: under
-   * Electron's V8 sandbox this is a *copy*, not a zero-copy external buffer
-   * (B3 finding) — writes don't propagate back to C++.
+   * A typed array holding a bound Vector's elements, or those of `obj`'s Vector member
+   * named `member`. The desktop shell's V8 sandbox makes it a copy, so writes to it do
+   * not reach C++.
    */
-  vectorView(vec: NativeBound): ArrayBufferView | undefined
+  vectorView(obj: NativeBound, member?: string): ArrayBufferView | undefined
   // Native factory free-functions (return bound wrappers).
   meshCreateCube(dimen: number, size: number, sphereFac: number): NativeBound
   /** UV-sphere primitive (poles are the only singularities) — the remesh-friendly host test mesh. */
@@ -148,31 +124,6 @@ export interface NativeAddon {
   vdmStoreDeserialize(bytes: Uint8Array): NativeBound | undefined
   /** Refill an existing store from a blob (instance kept). */
   vdmStoreRestoreBlob(store: NativeBound, bytes: Uint8Array): boolean
-  /** Logged splat: the tile-delta rides `meshLog`'s open step as a VdmLogChunk. */
-  meshVdmSplatDabLogged(
-    mesh: NativeBound,
-    tree: NativeBound,
-    store: NativeBound,
-    meshLog: NativeBound,
-    cx: number,
-    cy: number,
-    cz: number,
-    nx: number,
-    ny: number,
-    nz: number,
-    radius: number,
-    strength: number,
-    alpha: number,
-    invert: number
-  ): number
-  /** VDM -> geometry extraction: displace verts by the store's field; returns verts moved. */
-  meshVdmApplyToVerts(mesh: NativeBound, store: NativeBound, clearStore: number): number
-  /** VdmStore v2 blob, or undefined on failure. */
-  vdmStoreSerialize(store: NativeBound): Uint8Array | undefined
-  /** Rebuild a store from a vdmStoreSerialize blob; undefined on parse failure. */
-  vdmStoreDeserialize(bytes: Uint8Array): NativeBound | undefined
-  /** Refill an existing store from a blob (instance kept). */
-  vdmStoreRestoreBlob(store: NativeBound, bytes: Uint8Array): boolean
   /** Tag every live face's `.detail.carrier` (0 = GEOM, 1 = VDM). */
   spatialTreeFillDetailCarrier(tree: NativeBound, carrier: number): void
   /** Recompute vertex normals + the F3 frames — the splatter's prerequisite. */
@@ -212,9 +163,9 @@ export interface NativeAddon {
   multiresWriteback(mr: NativeBound, level: number): number
   /** Least-squares refit of level−1 to `level`'s surface; returns changed level−1 verts. */
   multiresDownRefit(mr: NativeBound, level: number): number
-  /** Grids-store blob (undo seam for down-refit / stack delete). */
   /** Geometry -> VDM capture; returns texels written. */
   multiresCaptureToVdm(mr: NativeBound, vstore: NativeBound, level: number): number
+  /** Grids-store blob (undo seam for down-refit / stack delete). */
   multiresSerializeStore(mr: NativeBound): Uint8Array
   /** Replace the grids store from a blob; invalidates all levels (re-set the active level after). */
   multiresRestoreStore(mr: NativeBound, bytes: Uint8Array): boolean
@@ -292,8 +243,6 @@ export interface NativeAddon {
   /** Final apply (co/no may be null) + free the session. */
   gpuBrushEndStroke(session: NativeBound, co: Float32Array | null, no: Float32Array | null): void
   // litestl allocator introspection (binding.cc LSTL_*).
-  /** Tracked allocation size in bytes (+ the permanent pool when includePermanent). */
-  getMemSize(includePermanent: boolean): number
   /** Dump every live allocation block to the log sink (renderer DevTools console). */
   printAllocBlocks(includePermanent: boolean): void
   /** A string describing the allocation backing one bound object (its pointer never crosses to JS as a number). */

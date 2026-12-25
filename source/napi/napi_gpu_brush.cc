@@ -1,4 +1,6 @@
-#include "napi_runtime.h"
+#include "napi_exports.h"
+
+#include <cstring>
 
 #include "napi_c_api.h"
 
@@ -44,7 +46,7 @@ const float *floatsArg(napi_env env, napi_value v, size_t *outLen)
 
 } // namespace
 
-napi_value NapiRuntime::GpuBrushBeginStroke(napi_env env, napi_callback_info info)
+napi_value GpuBrushBeginStroke(napi_env env, napi_callback_info info)
 {
   size_t argc = 5;
   napi_value argv[5];
@@ -72,7 +74,7 @@ napi_value NapiRuntime::GpuBrushBeginStroke(napi_env env, napi_callback_info inf
   return out;
 }
 
-napi_value NapiRuntime::GpuBrushFree(napi_env env, napi_callback_info info)
+napi_value GpuBrushFree(napi_env env, napi_callback_info info)
 {
   size_t argc = 1;
   napi_value argv[1];
@@ -85,7 +87,7 @@ napi_value NapiRuntime::GpuBrushFree(napi_env env, napi_callback_info info)
   return undef;
 }
 
-napi_value NapiRuntime::GpuBrushKernelName(napi_env env, napi_callback_info info)
+napi_value GpuBrushKernelName(napi_env env, napi_callback_info info)
 {
   size_t argc = 1;
   napi_value argv[1];
@@ -96,7 +98,7 @@ napi_value NapiRuntime::GpuBrushKernelName(napi_env env, napi_callback_info info
   return out;
 }
 
-napi_value NapiRuntime::GpuBrushInfo(napi_env env, napi_callback_info info)
+napi_value GpuBrushInfo(napi_env env, napi_callback_info info)
 {
   size_t argc = 2;
   napi_value argv[2];
@@ -112,7 +114,7 @@ napi_value NapiRuntime::GpuBrushInfo(napi_env env, napi_callback_info info)
   return out;
 }
 
-napi_value NapiRuntime::GpuBrushMarshalDab(napi_env env, napi_callback_info info)
+napi_value GpuBrushMarshalDab(napi_env env, napi_callback_info info)
 {
   size_t argc = 11;
   napi_value argv[11];
@@ -145,7 +147,7 @@ napi_value NapiRuntime::GpuBrushMarshalDab(napi_env env, napi_callback_info info
   return out;
 }
 
-napi_value NapiRuntime::GpuBrushData(napi_env env, napi_callback_info info)
+napi_value GpuBrushData(napi_env env, napi_callback_info info)
 {
   size_t argc = 2;
   napi_value argv[2];
@@ -172,7 +174,7 @@ napi_value NapiRuntime::GpuBrushData(napi_env env, napi_callback_info info)
   return out;
 }
 
-napi_value NapiRuntime::GpuBrushApplyCo(napi_env env, napi_callback_info info)
+napi_value GpuBrushApplyCo(napi_env env, napi_callback_info info)
 {
   size_t argc = 2;
   napi_value argv[2];
@@ -190,7 +192,7 @@ napi_value NapiRuntime::GpuBrushApplyCo(napi_env env, napi_callback_info info)
   return undef;
 }
 
-napi_value NapiRuntime::GpuBrushEndStroke(napi_env env, napi_callback_info info)
+napi_value GpuBrushEndStroke(napi_env env, napi_callback_info info)
 {
   size_t argc = 3;
   napi_value argv[3];

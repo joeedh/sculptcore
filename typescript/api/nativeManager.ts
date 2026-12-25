@@ -1,60 +1,48 @@
 /**
- * NativeManager — assembles the native N-API addon's primitives into the
- * `BindingManager`-shaped surface the app consumes (Workstream C of
- * documentation/plans/native-electron.md, now functionally landed). It is a
- * drop-in `IWasmInterface`: the formerly WASM-heap-bound paths (`litemesh.ts
- * rayCast`, `gpuExecutor`) were de-numbered onto backend-agnostic seams
- * (float3 rings, pointerBytes/objectAddress) — see TODO.md.
+ * NativeManager adapts the native N-API addon to the `BindingManager`-shaped surface
+ * the app consumes, and `makeNativeInterface` builds a drop-in `IWasmInterface` on it.
  *
- * Built on the addon's proven primitives: construct / meshCreateCube /
- * meshBuildSpatialTree / spatialTreeFree / vectorLength / vectorGet, plus
- * fixed-size Array members (`float3.vec`) for the float ring helpers.
+ * litestl's binding runtime inside the addon builds the bound classes. Its Vector and
+ * array members read as array-like views, and methods that return a Vector by value
+ * return a plain array.
  */
 
 import {NativeAddon, NativeBound, loadNativeAddon} from './nativeBackend'
 import type {RequestedAttrBridge} from './wasm'
 
-/**
- * Array-like view over a bound litestl::util::Vector, presenting `.length` and
- * numeric indexing (what the `getBoundVector` use site in sculptcore_ops needs:
- * `boundNodes.length`, `boundNodes[0]`) plus iteration.
- */
-export function makeNativeBoundVector(addon: NativeAddon, vec: NativeBound): unknown {
-  return new Proxy(
-    {addon, vec},
-    {
-      get(t, p) {
-        if (p === 'length') return t.addon.vectorLength(t.vec) ?? 0
-        if (typeof p === 'string' && /^\d+$/.test(p)) return t.addon.vectorGet(t.vec, Number(p))
-        if (p === Symbol.iterator) {
-          return function* () {
-            const n = t.addon.vectorLength(t.vec) ?? 0
-            for (let i = 0; i < n; i++) yield t.addon.vectorGet(t.vec, i)
-          }
-        }
-        return undefined
-      },
-    }
-  )
-}
+/** litestl's VectorDefaultStaticSize, which is part of a Vector's type name. */
+const VECTOR_STATIC_SIZE = 4
 
-// Small ring of reusable bound values (mirrors wasm.ts's float2/3 cacherings).
+/** C++ spellings of number types whose binding is registered under another name. */
+const ELEM_ALIASES: Record<string, string> = {int: 'int32', float32: 'float'}
+
+// Small ring of reusable bound floatN values (mirrors wasm.ts's float2/3 cacherings).
+// Every read of `.vec` builds a view, so each item keeps the one made up front.
 class Ring {
-  private items: NativeBound[] = []
+  private items: {bound: NativeBound; vec: number[]}[] = []
   private cur = 0
   constructor(size: number, gen: () => NativeBound) {
-    for (let i = 0; i < size; i++) this.items.push(gen())
+    for (let i = 0; i < size; i++) {
+      const bound = gen()
+      this.items.push({bound, vec: (bound as {vec: number[]}).vec})
+    }
   }
-  next(): NativeBound {
-    const item = this.items[this.cur]
+  next(co: ArrayLike<number>): NativeBound {
+    const {bound, vec} = this.items[this.cur]
     this.cur = (this.cur + 1) % this.items.length
-    return item
+    for (let i = 0; i < vec.length; i++) {
+      vec[i] = co[i]
+    }
+    return bound
   }
 }
 
 export class NativeManager {
   private f3ring: Ring
   private f2ring: Ring
+  private bindingKeys?: Set<string>
+  /** Keeps a Vector alive for as long as a view of its elements is reachable. */
+  private viewOwners = new WeakMap<object, NativeBound>()
 
   constructor(public addon: NativeAddon) {
     this.f3ring = new Ring(256, () => addon.construct('litestl::math::float3'))
@@ -73,18 +61,11 @@ export class NativeManager {
    * C++ pointer params.
    */
   constructWith(ctor: unknown, ...args: unknown[]): NativeBound {
-    const c = ctor as {
-      __struct?: string
-      __ctor?: string
-      __nodeVector?: boolean
-      __intVector?: boolean
-      __floatVector?: boolean
-    }
-    if (c && c.__intVector) return this.addon.makeIntVector()
-    if (c && c.__floatVector) return this.addon.makeFloatVector()
-    if (c && c.__nodeVector) return this.addon.makeNodeVector()
-    if (c && typeof c.__struct === 'string' && typeof c.__ctor === 'string') {
-      return this.addon.constructWith(c.__struct, c.__ctor, ...args)
+    const c = ctor as {__struct?: string; __ctor?: string} | undefined
+    if (typeof c?.__struct === 'string') {
+      return c.__ctor === undefined
+        ? this.addon.construct(c.__struct)
+        : this.addon.constructWith(c.__struct, c.__ctor, ...args)
     }
     throw new Error('NativeManager.constructWith: unrecognized constructor shim')
   }
@@ -101,24 +82,31 @@ export class NativeManager {
     }
   }
   /**
-   * The Vector-class handle the sculpt/pick paths need (`findDefaultConstructor`
-   * + `buildFullName`). Three specializations are requested: `Vector<SpatialNode*>`
-   * (brush filterNodes), `Vector<int>` (screen-pick faces/verts, graph stats) and
-   * `Vector<float>` (edgePathCoords). The addon's makeNodeVector / makeIntVector /
-   * makeFloatVector recover each from a method descriptor, so the default-ctor
-   * shim just flags which one.
+   * The class handle of the default-sized `litestl::util::Vector` of `elemName`, or
+   * undefined when no such Vector is registered. `findDefaultConstructor` yields a shim
+   * for `constructWith`, and the result is an owning Vector that works as an out-param.
    */
-  findVectorClass(elemName: string): unknown {
-    const isInt = elemName === 'int' || elemName === 'int32'
-    const isFloat = elemName === 'float' || elemName === 'float32'
+  findVectorClass(elemName: string): {buildFullName(): string; findDefaultConstructor(): unknown} | undefined {
+    const elem = ELEM_ALIASES[elemName] ?? elemName
+    const name = `litestl::util::Vector<${elem},${VECTOR_STATIC_SIZE}>`
+    this.bindingKeys ??= new Set(this.addon.bindingKeys())
+    if (!this.bindingKeys.has(name)) {
+      return undefined
+    }
     return {
-      buildFullName         : () => `litestl::util::Vector<${elemName}>`,
-      findDefaultConstructor: () =>
-        isInt ? {__intVector: true} : isFloat ? {__floatVector: true} : {__nodeVector: true},
+      buildFullName         : () => name,
+      findDefaultConstructor: () => ({__struct: name}),
     }
   }
+  /** An array-like over `vec`. Vector members and returned Vectors are array-like
+   * already and come back unchanged. */
   getBoundVector(_name: string, vec: NativeBound): unknown {
-    return makeNativeBoundVector(this.addon, vec)
+    const items = this.addon.vectorItems(vec)
+    if (items === undefined) {
+      return vec
+    }
+    this.viewOwners.set(items, vec)
+    return items
   }
   setBoundIntVector(vec: NativeBound, data: ArrayLike<number>): void {
     // napi_get_element/napi_is_array want a real JS array, not a TypedArray.
@@ -419,19 +407,10 @@ export class NativeManager {
     return this.addon.redirectStdout(path)
   }
   float3(co: ArrayLike<number>): NativeBound {
-    const v = this.f3ring.next() as {vec: number[]}
-    const vec = v.vec // capture the array wrapper once (one wrapper, not three)
-    vec[0] = co[0]
-    vec[1] = co[1]
-    vec[2] = co[2]
-    return v as unknown as NativeBound
+    return this.f3ring.next(co)
   }
   float2(co: ArrayLike<number>): NativeBound {
-    const v = this.f2ring.next() as {vec: number[]}
-    const vec = v.vec
-    vec[0] = co[0]
-    vec[1] = co[1]
-    return v as unknown as NativeBound
+    return this.f2ring.next(co)
   }
 }
 
@@ -459,7 +438,7 @@ export function makeNativeInterface(nm: NativeManager): unknown {
     getBoundVector                   : (name: string, bound: NativeBound) => nm.getBoundVector(name, bound),
     setBoundIntVector: (bound: NativeBound, data: ArrayLike<number>) => nm.setBoundIntVector(bound, data),
     setBoundFloatVector: (bound: NativeBound, data: ArrayLike<number>) => nm.setBoundFloatVector(bound, data),
-    vectorFloatView                  : (vec: NativeBound) => nm.addon.vectorView(vec),
+    vectorFloatView                  : (obj: NativeBound, member?: string) => nm.addon.vectorView(obj, member),
     pointerBytes: (b: NativeBound, m: string, n: number, off?: number) => nm.pointerBytes(b, m, n, off),
     objectAddress                    : (b: NativeBound) => nm.objectAddress(b),
     Mesh_createCube                  : (d: number, s: number, sp: number) => nm.Mesh_createCube(d, s, sp),

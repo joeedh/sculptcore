@@ -1,16 +1,14 @@
-// Bulk-data fast path / minimal Vector<T> surface: typed-array views over a
-// bound litestl::util::Vector's contiguous storage, indexed element access,
-// and the JS->C++ assign direction (Vector out-params otherwise have no way
-// back). Also pointerBytes/objectAddress, the sibling raw-pointer bulk-data
-// and identity-key seams.
+// Bulk reads and writes for litestl::util::Vector (vectorItems, vectorView and the two
+// assign exports), plus pointerBytes and objectAddress for raw-pointer members and
+// object identity.
 
-#include "napi_runtime.h"
+#include "napi_exports.h"
 
 #include <cstring>
 
 #include "napi_c_api.h"
-#include "napi_util.h"
 
+#include "litestl/binding/binding_number.h"
 #include "litestl/binding/binding_types.h"
 
 namespace sculptcore::napi {
@@ -35,8 +33,9 @@ static bool numberTypedArrayKind(const binding::BindingBase *elem,
 {
   if (!elem || elem->type != BindingType::Number)
     return false;
-  const types::Number<char> *n = asNumber(elem);
-  const bool u = isUnsigned(n);
+  // Every Number<T> has the same layout, so one instantiation reads them all.
+  const auto *n = static_cast<const types::Number<char> *>(elem);
+  const bool u = bool(n->flags & binding::NumberFlags::Unsigned);
   switch (n->subtype) {
   case NumberType::Int8:
     *out = u ? napi_uint8_array : napi_int8_array;
@@ -66,49 +65,78 @@ static Wrapped *unwrapVector(napi_env env, size_t argc, napi_value *argv)
   if (argc < 1 || napi_unwrap(env, argv[0], reinterpret_cast<void **>(&w)) != napi_ok) {
     return nullptr;
   }
-  return (w && isVectorStruct(w->st)) ? w : nullptr;
+  return (w && w->ptr && isVectorStruct(w->st)) ? w : nullptr;
 }
 
-napi_value NapiRuntime::VectorLength(napi_env env, napi_callback_info info)
+static const types::StructMember *findMember(const types::_StructBase *st,
+                                             const char *name)
+{
+  for (const auto &m : st->members) {
+    if (std::strcmp(m.name.c_str(), name) == 0) {
+      return &m;
+    }
+  }
+  return nullptr;
+}
+
+napi_value VectorItems(napi_env env, napi_callback_info info)
 {
   size_t argc = 1;
   napi_value argv[1];
-  napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
-  napi_value out;
+  void *data;
+  napi_get_cb_info(env, info, &argc, argv, nullptr, &data);
   Wrapped *w = unwrapVector(env, argc, argv);
   if (!w) {
+    napi_value out;
     napi_get_undefined(env, &out);
     return out;
   }
-  size_t count =
-      *reinterpret_cast<size_t *>(static_cast<char *>(w->ptr) + kVecSizeOffset);
-  napi_create_uint32(env, static_cast<uint32_t>(count), &out);
-  return out;
+  return static_cast<Runtime *>(data)->toJS(w->st, w->ptr);
 }
 
-// vectorView(vec) -> a typed array over the Vector's contiguous storage (the
-// bulk-data fast path: zero per-element napi calls). External ArrayBuffer, no
-// finalizer — the C++ Vector owns the memory, so the caller must keep the bound
-// Vector alive while the view is in use.
-napi_value NapiRuntime::VectorView(napi_env env, napi_callback_info info)
+napi_value VectorView(napi_env env, napi_callback_info info)
 {
-  size_t argc = 1;
-  napi_value argv[1];
+  size_t argc = 2;
+  napi_value argv[2];
   napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
   napi_value out;
-  Wrapped *w = unwrapVector(env, argc, argv);
-  if (!w) {
-    napi_get_undefined(env, &out);
+  napi_get_undefined(env, &out);
+
+  Wrapped *w = nullptr;
+  if (argc < 1 || napi_unwrap(env, argv[0], reinterpret_cast<void **>(&w)) != napi_ok ||
+      !w || !w->ptr)
+  {
     return out;
   }
-  void *dataPtr =
-      *reinterpret_cast<void **>(static_cast<char *>(w->ptr) + kVecDataOffset);
-  size_t count =
-      *reinterpret_cast<size_t *>(static_cast<char *>(w->ptr) + kVecSizeOffset);
-  const binding::BindingBase *elem = w->st->templateParams[0].type;
-  size_t elemSize = elem ? elem->getSize() : 0;
+  const types::_StructBase *vecSt = w->st;
+  char *vec = static_cast<char *>(w->ptr);
+
+  // A Vector member reaches JS as a view rather than a bound object, so it is named
+  // through the object that holds it.
+  napi_valuetype memberType = napi_undefined;
+  if (argc >= 2) {
+    napi_typeof(env, argv[1], &memberType);
+  }
+  if (memberType == napi_string) {
+    char name[128] = {};
+    size_t len = 0;
+    napi_get_value_string_utf8(env, argv[1], name, sizeof(name), &len);
+    const types::StructMember *m = findMember(w->st, name);
+    if (!m || m->type->type != BindingType::Struct) {
+      return out;
+    }
+    vecSt = static_cast<const types::_StructBase *>(m->type);
+    vec += m->offset;
+  }
+  if (!isVectorStruct(vecSt)) {
+    return out;
+  }
+
+  void *dataPtr = *reinterpret_cast<void **>(vec + kVecDataOffset);
+  const size_t count = *reinterpret_cast<size_t *>(vec + kVecSizeOffset);
+  const binding::BindingBase *elem = vecSt->templateParams[0].type;
+  const size_t elemSize = elem ? elem->getSize() : 0;
   if (!dataPtr || elemSize == 0) {
-    napi_get_undefined(env, &out);
     return out;
   }
 
@@ -152,7 +180,7 @@ napi_value NapiRuntime::VectorView(napi_env env, napi_callback_info info)
 // and views it. Same external->copy fallback as VectorView (V8 sandbox forbids
 // external buffers in Electron). The C++ object owns the storage; the caller
 // must keep the bound object alive while the view is used.
-napi_value NapiRuntime::PointerBytes(napi_env env, napi_callback_info info)
+napi_value PointerBytes(napi_env env, napi_callback_info info)
 {
   size_t argc = 4;
   napi_value argv[4];
@@ -184,13 +212,7 @@ napi_value NapiRuntime::PointerBytes(napi_env env, napi_callback_info info)
 
   // Resolve the member offset by name from the descriptor (same source the
   // member accessors use), then read the pointer field directly.
-  const types::StructMember *found = nullptr;
-  for (const auto &m : w->st->members) {
-    if (std::strcmp(m.name.c_str(), nameBuf) == 0) {
-      found = &m;
-      break;
-    }
-  }
+  const types::StructMember *found = findMember(w->st, nameBuf);
   if (!found)
     return out;
 
@@ -228,7 +250,7 @@ napi_value NapiRuntime::PointerBytes(napi_env env, napi_callback_info info)
 // *opaque identity key* only (e.g. gpuExecutor's per-Buffer GL-buffer cache).
 // It is never dereferenced in JS; the address is < 2^48 on win64 so a double is
 // exact. WASM uses the numeric `.ptr` for the same purpose.
-napi_value NapiRuntime::ObjectAddress(napi_env env, napi_callback_info info)
+napi_value ObjectAddress(napi_env env, napi_callback_info info)
 {
   size_t argc = 1;
   napi_value argv[1];
@@ -244,46 +266,13 @@ napi_value NapiRuntime::ObjectAddress(napi_env env, napi_callback_info info)
   return out;
 }
 
-// vectorGet(vec, i) — i-th element as a bound value/wrapper, via getBoundPointer
-// on the element's storage. Enables iteration of a bound Vector (what the
-// getBoundVector use site in sculptcore_ops needs).
-napi_value NapiRuntime::VectorGet(napi_env env, napi_callback_info info)
-{
-  size_t argc = 2;
-  napi_value argv[2];
-  void *data;
-  napi_get_cb_info(env, info, &argc, argv, nullptr, &data);
-  NapiRuntime *rt = static_cast<NapiRuntime *>(data);
-  napi_value out;
-  Wrapped *w = unwrapVector(env, argc, argv);
-  if (!w) {
-    napi_get_undefined(env, &out);
-    return out;
-  }
-  int32_t i = -1;
-  if (argc >= 2)
-    napi_get_value_int32(env, argv[1], &i);
-  void *dataPtr =
-      *reinterpret_cast<void **>(static_cast<char *>(w->ptr) + kVecDataOffset);
-  size_t count =
-      *reinterpret_cast<size_t *>(static_cast<char *>(w->ptr) + kVecSizeOffset);
-  const binding::BindingBase *elem = w->st->templateParams[0].type;
-  size_t elemSize = elem ? elem->getSize() : 0;
-  if (i < 0 || static_cast<size_t>(i) >= count || !dataPtr || elemSize == 0) {
-    napi_get_undefined(env, &out);
-    return out;
-  }
-  void *elemAddr = static_cast<char *>(dataPtr) + static_cast<size_t>(i) * elemSize;
-  return rt->getBoundPointer(elem, elemAddr);
-}
-
 // intVectorAssign(vec, data) — replace a Vector<int>'s contents from a JS
 // array. The JS->C++ direction the seam otherwise lacks: bound Vector params
 // are out-params only, so an app that computed an index set had no way to hand
 // it back. Delegates to binding.cc's IntVector_assign so the Vector's own
 // clear/reserve/append run -- writing the size field from here would overrun
 // capacity and trample its inline storage.
-napi_value NapiRuntime::IntVectorAssign(napi_env env, napi_callback_info info)
+napi_value IntVectorAssign(napi_env env, napi_callback_info info)
 {
   size_t argc = 2;
   napi_value argv[2];
@@ -325,7 +314,7 @@ napi_value NapiRuntime::IntVectorAssign(napi_env env, napi_callback_info info)
 // floatVectorAssign(vec, data) — IntVectorAssign for Vector<float>. Same
 // delegate-to-binding.cc discipline, so the Vector's own clear/reserve/append
 // run rather than the size field being written from here.
-napi_value NapiRuntime::FloatVectorAssign(napi_env env, napi_callback_info info)
+napi_value FloatVectorAssign(napi_env env, napi_callback_info info)
 {
   size_t argc = 2;
   napi_value argv[2];

@@ -2,7 +2,7 @@
 //
 // Compiled into every build. sc_napi_log forwards to an installable sink; the
 // default writes to stderr. The N-API addon installs a sink that routes to the
-// renderer's DevTools console (source/napi/napi_runtime.cc, sc_napi_set_sink).
+// renderer's DevTools console (source/napi/napi_exports.cc, sc_napi_set_sink).
 
 #include "napi/napi_log.h"
 

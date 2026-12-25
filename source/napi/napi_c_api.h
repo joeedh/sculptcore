@@ -14,7 +14,6 @@
 
 extern "C" {
 
-size_t LSTL_GetMemSize(bool includePermanent);
 void LSTL_PrintAllocBlocks(bool includePermanent);
 void LSTL_FreeFormatBlocks(char *s);
 char *LSTL_FormatBlock(void *mem);

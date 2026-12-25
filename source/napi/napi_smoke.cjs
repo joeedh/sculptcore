@@ -39,11 +39,11 @@ function runNapiSmoke(addon, outPath, done) {
       const len = arr.length | 0
       const before = []
       for (let i = 0; i < len; i++) before.push(arr[i])
-      for (let i = 0; i < len; i++) arr[i] = (i + 1) * 1.5
+      for (let i = 0; i < len; i++) arr[i] = (i + 1) * 3
       const after = []
       for (let i = 0; i < len; i++) after.push(arr[i])
       const expected = []
-      for (let i = 0; i < len; i++) expected.push((i + 1) * 1.5)
+      for (let i = 0; i < len; i++) expected.push((i + 1) * 3)
       result.arrayRoundTrip = {
         member: pick.arrayMember,
         length: len,
@@ -116,10 +116,10 @@ function runNapiSmoke(addon, outPath, done) {
       try {
         const updated = tree.update(gpu)
         const buffers = gpu.buffers
-        const nbuf = addon.vectorLength(buffers) | 0
+        const nbuf = buffers.length | 0
         let bufInfo = null
         for (let i = 0; i < nbuf; i++) {
-          const buf = addon.vectorGet(buffers, i)
+          const buf = buffers[i]
           if (!buf || typeof buf !== 'object') continue
           const size = buf.size | 0
           const elemsize = buf.elemsize | 0
@@ -165,10 +165,10 @@ function runNapiSmoke(addon, outPath, done) {
         const bufferChecksum = () => {
           tree.update(gpu)
           const buffers = gpu.buffers
-          const nbuf = addon.vectorLength(buffers) | 0
+          const nbuf = buffers.length | 0
           let sum = 0
           for (let i = 0; i < nbuf; i++) {
-            const buf = addon.vectorGet(buffers, i)
+            const buf = buffers[i]
             const size = buf && buf.size | 0
             const elemsize = buf && buf.elemsize | 0
             if (!size || !elemsize) continue
@@ -203,10 +203,10 @@ function runNapiSmoke(addon, outPath, done) {
         stage('checksumBefore')
 
         const center = f3(0.5, 0.5, 0.5)
-        const nodes = addon.makeNodeVector()
-        stage('makeNodeVector')
+        const nodes = addon.construct('litestl::util::Vector<sculptcore::spatial::SpatialNode*,4>')
+        stage('nodeVector')
         const filtered = tree.filterNodes(center, 2.0, nodes)
-        const nodeCount = addon.vectorLength(nodes) | 0
+        const nodeCount = addon.vectorItems(nodes).length | 0
         stage('filterNodes:' + nodeCount)
 
         // meshCreateCube returns the Mesh struct wrapper itself — pass it

@@ -166,7 +166,7 @@ source/
   core/             aggregate binding registration (initBindings)
   window/           GLFW windowing (native only; Vulkan-friendly, no GL context)
   wasm/             Emscripten glue: jslib.js, wasmManager
-  napi/             NW.js/Node native-addon entry
+  napi/             NW.js/Node addon: entry + sculptcore's exports on litestl's binding/napi runtime
   debug/            scripted native harness (debug_app)
   app/              application entry (stub)
 extern/             vendored: glfw (Vulkan via system SDK)

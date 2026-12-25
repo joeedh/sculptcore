@@ -7,7 +7,9 @@
 
 #include <node_api.h>
 
-#include "napi_runtime.h"
+#include "napi_exports.h"
+
+#include "litestl/util/alloc.h"
 
 // Reflection entry points (extern "C"): initBindings() in source/core/
 // bindings.cc registers every module's descriptors into the global manager;
@@ -15,20 +17,18 @@
 extern "C" void initBindings();
 extern "C" litestl::binding::BindingManager *getBindingManager();
 
-// Defined in napi_runtime.cc (Workstream B). Installs listStructs/construct/
-// destroy/getMember/setMember/liveCount onto exports.
-void RegisterRuntime(napi_env env, napi_value exports);
-
 namespace {
 
 napi_value Init(napi_env env, napi_value exports)
 {
   initBindings(); // populate the reflection registry (same call the WASM loader makes)
 
-  // One runtime per module init; lives for the process. Wires version /
-  // bindingCount / structNames / structInfo / construct onto exports.
-  auto *rt = new sculptcore::napi::NapiRuntime(env, getBindingManager());
+  // litestl's runtime lives for the process and provides construct, constructWith and
+  // the bound classes. sculptcore's own exports go next to them.
+  litestl::alloc::PermanentGuard guard;
+  auto *rt = new litestl::binding::napi::Runtime(env, getBindingManager());
   rt->installExports(exports);
+  sculptcore::napi::installExports(rt, exports);
   return exports;
 }
 
