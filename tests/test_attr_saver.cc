@@ -115,6 +115,27 @@ int main()
     TASSERT(saver.needsData(0, stroke, mask));
   }
 
+  /* ensure() on another mesh moves the saver to that mesh's own column. */
+  {
+    Mesh a, b;
+    make_verts(a, 2);
+    make_verts(b, 5000);
+    AttrSaver<ElemType::VERTEX> saver;
+    const int stroke = 3;
+
+    TASSERT(saver.ensure(a));
+    saver.updateSaved(1, stroke, CO);
+
+    TASSERT(saver.ensure(b)); // b had no column yet
+    TASSERT(saver.isBoundTo(b.v.attrs) && !saver.isBoundTo(a.v.attrs));
+    TASSERT(saver.needsData(1, stroke, CO)); // a's stamp does not count for b
+    saver.updateSaved(4999, stroke, CO);     // past the end of a's column
+    TASSERT(!saver.needsData(4999, stroke, CO));
+
+    TASSERT(!saver.ensure(a)); // back to the column a already has
+    TASSERT(!saver.needsData(1, stroke, CO));
+  }
+
   /* Face-domain saver binds its own stamp column independently. */
   {
     Mesh m;

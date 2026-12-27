@@ -89,11 +89,30 @@ struct AttrSaver {
   // per dab. Returns true if the column was freshly created.
   bool ensure(AttrGroup &group)
   {
+    if (strokeId.data && !isBoundTo(group)) {
+      // BuiltinAttr::ensure keeps any column it has, also one of another mesh
+      strokeId.data = nullptr;
+    }
     return strokeId.ensure(group);
   }
+
   bool ensure(mesh::Mesh &m)
   {
     return ensure(groupForDomain(m));
+  }
+
+  // Whether the bound column is the one `group` holds. Compares column pointers and
+  // not meshes, because a new mesh can get the address of a freed one.
+  bool isBoundTo(const AttrGroup &group) const
+  {
+    for (const AttrRef &attr : group.attrs) {
+      if (attr.data == strokeId.data && attr.type == strokeId.type &&
+          attr.name == strokeId.name)
+      {
+        return true;
+      }
+    }
+    return false;
   }
 
   // Register an attribute under `flag` (a StandardUndoAttrs bit / custom bit).
