@@ -1833,6 +1833,7 @@ public:
         cmd.loadUniformProps(*brush, &brush->deviceInputCtx);
       }
 
+      ctx.m = nodes->size() ? (*nodes)[0]->data->m : nullptr;
       ctx.surfaceNo = normal;
       ctx.surfacePos = origin;
       ctx.meshLog = meshLog;

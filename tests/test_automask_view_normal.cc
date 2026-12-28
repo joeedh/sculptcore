@@ -15,6 +15,7 @@
 #include "brush/automask.h"
 #include "brush/brush.h"
 #include "brush/brush_executor.h"
+#include "brush/brush_program.h"
 #include "debug/scene.h"
 #include "debug/script.h"
 #include "mesh/mesh.h"
@@ -80,6 +81,42 @@ static float strokeCenterDisp(bool viewNormal, bool cullBackfaces, float3 viewDi
   test_assert(r.ok);
 
   return (m->v.co[c] - before).length();
+}
+
+// strokeCenterDisp for a draw + smooth BrushProgram, which is what the app runs.
+static float programCenterDisp(bool viewNormal, bool cullBackfaces, float3 viewDir)
+{
+  Scene s(128, 128, /*headless=*/true);
+  auto r = script::run(s,
+                       "make_shape kind=grid n=24 m=24 size=2\n"
+                       "build_spatial leaf_limit=256 depth_limit=8\n"
+                       "set_brush radius=1.5 strength=0.5\n",
+                       ".");
+  test_assert(r.ok);
+  Mesh *m = s.mesh;
+  m->recalc_normals();
+  int c = centerVert(m);
+
+  s.brush.automask_view_normal = viewNormal;
+  s.brush.cull_backfaces = cullBackfaces;
+  s.brush.viewDir = viewDir;
+  s.brush.writeProps();
+
+  BrushProgram program;
+  program.addCommand(int(SculptBrushes::DRAW));
+  program.addCommand(int(SculptBrushes::SMOOTH));
+
+  CommandExecutor exec(s.tree, &s.brush);
+  exec.meshLog = &s.meshLog;
+  exec.setStrokeGen(1);
+  exec.beginStep(false);
+  float3 before = m->v.co[c];
+  int status = exec.applyDab(
+      &program, float3{0, 0, 0}, float3{0, 0, 1}, s.brush.radius, nullptr, 1);
+  test_assert(status >= 0);
+  float disp = (m->v.co[c] - before).length();
+  exec.endStep();
+  return disp;
 }
 
 int main()
@@ -233,6 +270,28 @@ int main()
     test_assert(disp1 > 1e-4f); // head-on: full strength
     test_assert(disp2 < 1e-9f); // edge-on live normals: masked out, same stroke
     test_assert(disp3 > 1e-4f); // restored normals: strength returns
+  }
+
+  // --- Part 4: the mask applies to brush programs too ----------------------
+  {
+    float progOff = programCenterDisp(false, false, headOn);
+    float progOn = programCenterDisp(true, false, headOn);
+    float progEdge = programCenterDisp(true, false, edgeOn);
+    float progBehind = programCenterDisp(true, false, fromBehind);
+    float progCulled = programCenterDisp(true, true, fromBehind);
+
+    fprintf(stderr,
+            "program disp: off=%g on=%g edge=%g behind=%g behindCulled=%g\n",
+            progOff,
+            progOn,
+            progEdge,
+            progBehind,
+            progCulled);
+    test_assert(progOff > 1e-4f);
+    test_assert(std::fabs(progOn - progOff) < 1e-6f);
+    test_assert(progEdge < 1e-9f);
+    test_assert(std::fabs(progBehind - progOff) < 1e-6f);
+    test_assert(progCulled < 1e-9f);
   }
 
   return test_end();
