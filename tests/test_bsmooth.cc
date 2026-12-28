@@ -6,6 +6,7 @@
 //      differ from the unconstrained (no-flag) bsmooth somewhere.
 // The boundary classification is recomputed (boundary::recomputeDirty) before
 // the constrained stroke.
+#include "test_gpu_backend.h"
 #include "test_util.h"
 
 #include "debug/scene.h"
@@ -14,6 +15,7 @@
 #include "mesh/boundary.h"
 #include "mesh/mesh.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -113,47 +115,53 @@ int main()
   fprintf(stderr, "sharp-vs-bsmooth maxdiff=%g diffVerts=%d\n", maxd2, diffVerts);
   test_assert(diffVerts > 0);
 
-  // C) GPU parity: bsmooth with a boundary (all edges sharp) must match cpp vs
-  // wgsl bit-modulo-fp — exercising the GPU vclass upload + neighbor-attr +
-  // bitwise + projection path.
-  std::vector<float3> cppB, wgslB;
+  // C) GPU parity: bsmooth with some edges sharp must match cpp vs wgsl
+  // bit-modulo-fp — exercising the GPU vclass upload + neighbor-attr + bitwise +
+  // projection path. With every edge sharp no vert moves, which any backend matches.
+  constexpr int SHARP_EVERY = 5;
+  std::vector<float3> startB, cppB, wgslB;
   {
     Scene s(128, 128, /*headless=*/true);
     auto r = script::run(
         s, (std::string(SETUP) + "set_brush_tool tool=bsmooth\n").c_str(), ".");
     test_assert(r.ok);
     Mesh *m = s.mesh;
-    for (int e = 0; e < m->e.count; e++)
+    for (int e = 0; e < m->e.count; e += SHARP_EVERY)
       bnd::setEdgeFlag(m, bnd::EDGE_SHARP, e, true);
     bnd::recomputeDirty(m);
+    capture(m, startB);
     auto r2 = script::run(
         s, "set_backend backend=cpp\nstroke origin=0.25,0.25,0.25 normal=1,1,1\n", ".");
     test_assert(r2.ok);
     capture(m, cppB);
   }
+  // The stroke has to move verts, and the sharp edges have to change the result
+  double moved = 0.0, constrained = 0.0;
+  for (size_t i = 0; i < cppB.size(); i++) {
+    moved = std::max(moved, double((cppB[i] - startB[i]).length()));
+    constrained = std::max(constrained, double((cppB[i] - bsmoothPos[i]).length()));
+  }
+  fprintf(stderr, "partly sharp: moved=%g vs-bsmooth=%g\n", moved, constrained);
+  test_assert(moved > 1e-3);
+  test_assert(constrained > 1e-3);
   {
     Scene s(128, 128, /*headless=*/true);
     auto r = script::run(
         s, (std::string(SETUP) + "set_brush_tool tool=bsmooth\n").c_str(), ".");
     test_assert(r.ok);
-    if (!s.ensureGPU()) {
-      fprintf(stderr, "no GPU; skipping bsmooth GPU parity\n");
-    } else {
+    if (selectGpuBackend(s, "bsmooth GPU parity")) {
       Mesh *m = s.mesh;
-      for (int e = 0; e < m->e.count; e++)
+      for (int e = 0; e < m->e.count; e += SHARP_EVERY)
         bnd::setEdgeFlag(m, bnd::EDGE_SHARP, e, true);
       bnd::recomputeDirty(m);
-      auto r2 = script::run(
-          s,
-          "set_backend backend=wgsl\nstroke origin=0.25,0.25,0.25 normal=1,1,1\n",
-          ".");
+      auto r2 = script::run(s, "stroke origin=0.25,0.25,0.25 normal=1,1,1\n", ".");
       test_assert(r2.ok);
       capture(m, wgslB);
     }
   }
-  // GPU parity is only checked when a device was available above (wgslB is empty
-  // otherwise — the GPU section self-skips and this test still "passes", so a
-  // green run on a deviceless box does NOT mean cpp==wgsl was verified). The
+  // GPU parity is only checked when the GPU backend was available above (wgslB is
+  // empty otherwise — the GPU section self-skips and this test still "passes", so a
+  // green run without that backend does NOT mean cpp==wgsl was verified). The
   // tolerance is 1e-3 (per-vertex position L2): the boundary-aware path is
   // close but not bit-identical across backends, so this is a behavioural
   // bound, not an exactness check.

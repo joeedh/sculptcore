@@ -5,8 +5,9 @@
 // match the CPU backend bit-modulo-fp: the host computes the per-vertex cavity
 // factor once (automask.h) and both paths read the SAME value — the CPU through
 // CommandCtx::strength, the GPU through the binding-24 automask buffer that
-// brush_strength multiplies in. Skips (still "passes") when no GPU device is
-// available, exactly like the other GPU-parity tests.
+// brush_strength multiplies in. Skips (still "passes") when no GPU device or WGSL
+// backend is available, exactly like the other GPU-parity tests.
+#include "test_gpu_backend.h"
 #include "test_util.h"
 
 #include "brush/brush.h"
@@ -16,7 +17,6 @@
 
 #include <cmath>
 #include <cstdio>
-#include <string>
 #include <vector>
 
 test_init;
@@ -26,10 +26,10 @@ using namespace sculptcore::debug_app;
 using namespace sculptcore::mesh;
 using litestl::math::float3;
 
-// Stroke a convex dome with the draw brush (cavity on) on the given backend and
-// capture every vertex position. Returns false only when the WGSL backend has no
-// GPU device (the caller then skips the comparison).
-static bool strokeDome(const char *backend, std::vector<float3> &out)
+// Stroke a convex dome with the draw brush (cavity on) and capture every vertex
+// position. Returns false only when `gpu` is set and the GPU backend is missing
+// (the caller then skips the comparison).
+static bool strokeDome(bool gpu, std::vector<float3> &out)
 {
   Scene s(128, 128, /*headless=*/true);
   auto r = script::run(s, "make_shape kind=grid n=24 m=24 size=2\n", ".");
@@ -48,16 +48,16 @@ static bool strokeDome(const char *backend, std::vector<float3> &out)
   s.brush.cavity_blur_steps = 2;
   s.brush.cavity_inverted = false;
 
-  if (std::string(backend) == "wgsl" && !s.ensureGPU()) {
+  if (gpu && !selectGpuBackend(s, "cavity GPU parity")) {
     return false;
   }
 
-  std::string script = std::string("build_spatial leaf_limit=256 depth_limit=8\n"
-                                   "set_brush radius=1.5 strength=0.5\n"
-                                   "set_brush_tool tool=draw\n"
-                                   "set_backend backend=") +
-                       backend + "\n" + "stroke origin=0,0,0 normal=0,0,1\n";
-  r = script::run(s, script.c_str(), ".");
+  r = script::run(s,
+                  "build_spatial leaf_limit=256 depth_limit=8\n"
+                  "set_brush radius=1.5 strength=0.5\n"
+                  "set_brush_tool tool=draw\n"
+                  "stroke origin=0,0,0 normal=0,0,1\n",
+                  ".");
   test_assert(r.ok);
 
   out.resize(m->v.count);
@@ -72,11 +72,10 @@ int main()
   setvbuf(stdout, nullptr, _IONBF, 0);
 
   std::vector<float3> cppPos, wgslPos;
-  bool ok = strokeDome("cpp", cppPos);
+  bool ok = strokeDome(false, cppPos);
   test_assert(ok);
 
-  if (!strokeDome("wgsl", wgslPos)) {
-    fprintf(stderr, "no GPU; skipping cavity GPU parity\n");
+  if (!strokeDome(true, wgslPos)) {
     return test_end();
   }
 

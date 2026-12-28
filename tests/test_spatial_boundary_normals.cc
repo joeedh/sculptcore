@@ -5,6 +5,7 @@
 // deforms a multi-leaf grid with strokes and asserts every live vert's normal
 // matches a whole-mesh reference computed with the same accumulation algorithm
 // (raw area-weighted tri normals, fan triangulation, normalized).
+#include "test_gpu_backend.h"
 #include "test_util.h"
 
 #include "brush/brush_executor.h"
@@ -243,12 +244,11 @@ static void roughnessProbe()
 // (final co readback -> CPU normal recompute), BOTH vert normals and the face
 // normals the renderer flat-shades from must match a fresh whole-mesh
 // reference — interior verts of touched leaves included, not just the
-// halo-refreshed node-boundary ring. Skipped when no GPU device exists.
+// halo-refreshed node-boundary ring. Skipped without a GPU device or the WGSL backend.
 static void gpuStrokeNormalsProbe()
 {
   Scene s(128, 128, /*headless=*/true);
-  if (!s.ensureGPU()) {
-    fprintf(stderr, "gpu-stroke normals: no GPU device; skipped\n");
+  if (!selectGpuBackend(s, "gpu-stroke normals")) {
     return;
   }
   auto r = script::run(s,
@@ -257,7 +257,6 @@ static void gpuStrokeNormalsProbe()
                        "set_brush radius=0.15 strength=0.5\n"
                        "set_brush_tool tool=kelvinlet\n"
                        "set_grab from=0.2165,0,0.125 to=0.30,0,0.17\n"
-                       "set_backend backend=wgsl\n"
                        "stroke origin=0.2165,0,0.125 normal=0.866,0,0.5\n",
                        ".");
   test_assert(r.ok);

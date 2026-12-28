@@ -7,7 +7,8 @@
 // begin() thaws first. This drives InteractiveController headlessly so
 // liveBackend_ binds the offscreen backend (the path that calls
 // buildNormalTopology); a script `stroke` verb uses the batch path and would
-// not exercise it. GPU-dependent: self-skips if no Vulkan device is available.
+// not exercise it. Skipped without a Vulkan device or the WGSL backend.
+#include "test_gpu_backend.h"
 #include "test_util.h"
 
 #include "debug/input.h"
@@ -53,8 +54,9 @@ int main()
                     "set_brush_tool tool=draw\n"
                     "set_brush radius=0.25 strength=0.5\n"
                     "set_backend backend=cpp\n"
-                    "stroke origin=0,0,0.25 normal=0,0,1\n" // freezes topology
-                    "set_backend backend=wgsl\n"
+                    // the first stroke's triangle build thaws; the second stays frozen
+                    "stroke origin=0,0,0.25 normal=0,0,1\n"
+                    "stroke origin=0,0,0.25 normal=0,0,1\n"
                     "view preset=persp\n";
   auto r = script::run(scene, src, ".");
   test_assert(r.ok);
@@ -63,14 +65,12 @@ int main()
     return 1;
   }
 
-  if (!scene.ensureGPU()) {
-    fprintf(stderr, "test_live_stroke: no GPU device; skipping.\n");
-    return 0;
-  }
-
-  /* Precondition: the C++ stroke must have left the mesh frozen, else the test
-   * isn't exercising the regression. */
+  // Precondition: only a frozen mesh exercises the regression
   test_assert(scene.mesh->topo_frozen);
+
+  if (!selectGpuBackend(scene, "live GPU stroke")) {
+    return retval;
+  }
 
   /* WGSL stroke through the interactive live path: begin() -> buildNormalTopology
    * triangulates the frozen mesh. Pre-fix this segfaults in triangulateFace. */
@@ -88,5 +88,5 @@ int main()
 
   /* Thaw must have happened so the live path could triangulate. */
   test_assert(!scene.mesh->topo_frozen);
-  return 0;
+  return retval;
 }
