@@ -12,7 +12,9 @@
 //                       reading their live position (no collapse toward origin);
 //   (c) cross-stroke  — a fresh non-accum stroke re-stamps at the current
 //                       surface (generation bump), so four separate strokes over
-//                       a fixed brush origin differ from one repeat=4 stroke.
+//                       a fixed brush origin differ from one repeat=4 stroke;
+//   (h) two writes    — a kernel that writes `v.co` twice (sharp) builds
+//                       linearly, exactly as draw does.
 #include "test_util.h"
 
 #include "debug/scene.h"
@@ -31,15 +33,17 @@ using namespace sculptcore::mesh;
 using namespace litestl::math;
 
 // Build a fresh subdivided cube, run `strokeScript` (the per-test stroke lines),
-// and return the peak outward push of a +Z draw stroke: the +Z face rests at
-// z=0.25, so the answer is max(co.z) - 0.25.
-static float drawPush(const char *strokeScript)
+// and return the peak outward push of a +Z stroke with `tool`: the +Z face rests
+// at z=0.25, so the answer is max(co.z) - 0.25.
+static float drawPush(const char *strokeScript, const char *tool = "draw")
 {
   Scene scene(256, 256, /*headless=*/true);
   std::string src = "make_cube subdivs=12 size=0.5\n"
                     "build_spatial leaf_limit=256 depth_limit=8\n"
-                    "set_brush_tool tool=draw\n"
-                    "set_backend backend=cpp\n";
+                    "set_backend backend=cpp\n"
+                    "set_brush_tool tool=";
+  src += tool;
+  src += "\n";
   src += strokeScript;
   auto r = script::run(scene, src.c_str(), ".");
   test_assert(r.ok);
@@ -333,6 +337,23 @@ int main()
     test_assert(maxDisp > 0.01f);
     test_assert(maxInvariant < 1e-6f); // disp == co - base on every stamped vert
     test_assert(maxUnstamped < 1e-6f);
+  }
+
+  // (h) Two writes. Sharp pushes `v.co` along the normal, then pulls it toward the
+  // brush axis. The second write must add only its own step, not the stroke so far.
+  // The pull has no normal component, so sharp's peak matches draw's.
+  {
+    auto sharpPush = [](int repeat) {
+      std::string src = "set_brush radius=0.25 strength=0.5 pinch=0.5 nonaccum=1\n"
+                        "stroke origin=0,0,0.25 normal=0,0,1 repeat=";
+      src += std::to_string(repeat) + "\n";
+      return drawPush(src.c_str(), "sharp");
+    };
+    float sh1 = sharpPush(1);
+    float sh8 = sharpPush(8);
+    fprintf(stderr, "(h) sh1=%.5f sh8=%.5f\n", sh1, sh8);
+    test_assert(std::fabs(sh1 - na1) < 0.02f * na1);
+    test_assert(std::fabs(sh8 - na8) < 0.02f * na8);
   }
 
   return test_end();

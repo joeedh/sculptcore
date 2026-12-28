@@ -96,8 +96,8 @@ bool grabClaimFirstTouch(const GridBrushExecutor &exec, int v);
 
 /** Read-base / write-live proxy standing in for a vertex's `v.co` inside a
  * generated kernel. Under AccumOrig, reads return the base position until the
- * first write; a write computes from that base and latches to live, so
- * subsequent reads in the same kernel see the new value. Under AccumLive it is
+ * first write, and after it the position the kernel last wrote, which is the
+ * base plus this dab's own displacement. Under AccumLive it is
  * a thin reference to the live position. The explicit LHS arithmetic operators
  * are required because litestl's Vec arithmetic operators are members (so
  * `proxy - float3` would otherwise need an implicit conversion the compiler
@@ -117,6 +117,10 @@ bool grabClaimFirstTouch(const GridBrushExecutor &exec, int v);
  * (symmetry summation), arbitrated by grabClaimFirstTouch. Mirrored in WGSL by
  * emit_wgsl.cc's write-back.
  *
+ * A kernel may write more than once per vertex. Each later write moves `live` by
+ * the step from the previous write, so the writes of a dab sum to one
+ * `want - base`, as in the single write-back of the WGSL kernels.
+ *
  * When `disp` is set (the displacement path), the same delta that moves `live`
  * is accumulated into it — the §2 invariant: whoever moves a vertex as brush
  * displacement adds the same delta to `disp`. */
@@ -127,10 +131,15 @@ template <class AccMode, class Exec = CommandExecutor> struct CoProxy {
   mesh::AttrData<float3> *disp = nullptr;
   int v = -1;
   bool written = false;
+  /** The position the kernel last wrote; set only by the from-base modes. */
+  float3 last = {};
 
   float3 cur() const
   {
-    return (AccMode::reads_base && !written) ? base : live;
+    if constexpr (AccMode::reads_base) {
+      return written ? last : base;
+    }
+    return live;
   }
   operator float3() const
   {
@@ -146,18 +155,21 @@ template <class AccMode, class Exec = CommandExecutor> struct CoProxy {
       // re-base is written as a delta so `disp` stays in step with `live`;
       // first-touch must be `want - live` (not `want - base`) because the
       // kernel's `want` already carries the whole cumulative drag from the base.
-      float3 d = (exec && grabClaimFirstTouch(*exec, v)) ? want - live : want - base;
+      bool rebase = !written && exec && grabClaimFirstTouch(*exec, v);
+      float3 d = rebase ? want - live : want - cur();
+      last = want;
       live += d;
       if (disp) {
         (*disp)[v] += d;
       }
     } else if constexpr (AccMode::kind == AccumKind::Additive) {
       // Blender "Accumulate off": add the dab's displacement, measured from the
-      // base (`want - base`, since cur() returns base until the first write), to
-      // the live position. The footprint stays pinned to the base surface;
-      // repeated coverage sums with no height cap. A no-write kernel path leaves
-      // want == base, so the added delta is zero.
-      float3 d = want - base;
+      // base (cur() returns base until the first write), to the live position.
+      // The footprint stays pinned to the base surface; repeated coverage sums
+      // with no height cap. A no-write kernel path leaves want == base, so the
+      // added delta is zero.
+      float3 d = want - cur();
+      last = want;
       live += d;
       if (disp) {
         (*disp)[v] += d;
