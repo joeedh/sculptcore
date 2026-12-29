@@ -13,6 +13,7 @@ namespace sculptcore::meshlog {
     if (curStep_ < 0 || curStep_ >= entries.size()) {
       return;
     }
+    const uint64_t start = m ? m->topologyId() : 0;
     thawForTopoChunks(m);
     /* Undo chunks in REVERSE creation order so each element swap operates on the
        still-post-step topology, where its captured indices are all live. The topo
@@ -25,6 +26,7 @@ namespace sculptcore::meshlog {
     }
     swapActiveElems(curEntry());
     resyncNgonCount(m, curEntry());
+    restoreTopologyId(m, start, curEntry().topoIdAfter, curEntry().topoIdBefore);
   }
 
 
@@ -33,6 +35,7 @@ namespace sculptcore::meshlog {
     if (curStep_ < 0 || curStep_ >= entries.size()) {
       return;
     }
+    const uint64_t start = m ? m->topologyId() : 0;
     thawForTopoChunks(m);
     /* Forward creation order, one chunk fully applied before the next: each topo
        chunk reproduces its own dab's end-state (captured at deactivation, not
@@ -43,7 +46,16 @@ namespace sculptcore::meshlog {
     }
     swapActiveElems(curEntry());
     resyncNgonCount(m, curEntry());
+    restoreTopologyId(m, start, curEntry().topoIdBefore, curEntry().topoIdAfter);
     curStep_++;
+  }
+
+
+  void MeshLog::restoreTopologyId(mesh::Mesh *m, uint64_t start, uint64_t from, uint64_t to)
+  {
+    if (m && from && to && start == from) {
+      m->restoreTopologyId(to);
+    }
   }
 
 

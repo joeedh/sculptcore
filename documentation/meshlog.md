@@ -65,6 +65,13 @@ step) and a cursor `curStep_`. Notable members:
   mid-history (after some undos), the future entries are discarded
   first. When `hasDyntopo` is true it immediately `pushTopoChunk()`s the
   first dab's topo chunk.
+* `trackTopology(mesh::Mesh*)` — notes the mesh's `topologyId()` at the
+  start of the open step. `endStep` notes the one at the end, and
+  `undo`/`redo` give the mesh the matching id back, so that element ids
+  held elsewhere (the app's UV undo) are valid again. The raw
+  `topo_stamp`, which the caches use, only ever goes up. `setActiveMesh`
+  calls this for a step that is already open; code that sets the mesh
+  before `beginStep` calls it right after.
 * `lastStepId()` — id of the most recently begun step; the host reads
   it right after `beginStep` to key the step for `stepMemSize` /
   `freeStep`.

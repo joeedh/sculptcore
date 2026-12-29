@@ -141,6 +141,7 @@ void remesh(Mesh &m, MeshLog &log, float3 center, unsigned seed)
   p.mode = dyntopo::DynTopoMode::Both;
 
   log.beginStep(true);
+  log.setActiveMesh(&m);
   dyntopo::DynTopoStats st =
       dyntopo::runDyntopoRemesh(m, center, 0.25f, p, seed, log.callbacks());
   log.endStep();
@@ -225,6 +226,82 @@ void testCopyAllocatesAlike()
   for (int i = 0; i < 8; i++) {
     TASSERT(copy.make_vertex(float3(0.0f)) == m->make_vertex(float3(0.0f)));
   }
+  litestl::alloc::Delete(m);
+}
+
+/** Undo and redo bring back the id of the topology they restore, on the mesh and on a
+ * reloaded one. An edit made after an undo gets an id of its own. */
+void testTopologyId()
+{
+  for (bool reloads : {false, true}) {
+    Mesh *m = makeTriGrid(9);
+    punchHoles(*m);
+
+    MeshLog log;
+    const uint64_t start = m->topologyId();
+    remesh(*m, log, float3(-0.1f, -0.1f, 0.0f), 11u);
+    const uint64_t first = m->topologyId();
+    remesh(*m, log, float3(0.15f, 0.1f, 0.0f), 12u);
+    const uint64_t second = m->topologyId();
+    TASSERT(start != first && first != second);
+
+    auto step = [&](bool redo, uint64_t id) {
+      if (reloads) {
+        reload(m);
+      }
+      m->topo_cache.ensureRing1(*m);
+      redo ? log.redo(m, nullptr) : log.undo(m, nullptr);
+      TASSERT(m->topologyId() == id);
+      TASSERT(!m->topo_cache.valid(*m));
+    };
+    step(false, first);
+    step(false, start);
+    step(true, first);
+    step(true, second);
+    step(false, first);
+
+    remesh(*m, log, float3(0.1f, -0.1f, 0.0f), 13u);
+    const uint64_t other = m->topologyId();
+    TASSERT(other != start && other != first && other != second);
+    step(false, first);
+
+    // An edit that the log did not see keeps the older ids invalid
+    m->make_vertex(float3(3.0f, 0.0f, 0.0f));
+    log.undo(m, nullptr);
+    TASSERT(m->topologyId() != start && m->topologyId() != first);
+    litestl::alloc::Delete(m);
+  }
+}
+
+/** The modeling tools and the reorder of the layout are steps of their own. */
+void testToolTopologyId()
+{
+  Mesh *m = makeTriGrid(9);
+  auto *tree = litestl::alloc::New<spatial::SpatialTree>("undo reload tree", m);
+  tree->leaf_limit = 32;
+  tree->buildAll();
+  MeshLog log;
+
+  auto replay = [&](uint64_t before) {
+    const uint64_t after = m->topologyId();
+    TASSERT(after != before);
+    log.undo(m, tree);
+    TASSERT(m->topologyId() == before);
+    log.redo(m, tree);
+    TASSERT(m->topologyId() == after);
+    log.undo(m, tree);
+  };
+
+  const uint64_t start = m->topologyId();
+  log.reorderForLocality(tree);
+  replay(start);
+
+  m->f.select.set(0, true);
+  Vector<float> normal;
+  log.extrudeRegion(m, normal);
+  replay(start);
+
+  litestl::alloc::Delete(tree);
   litestl::alloc::Delete(m);
 }
 
@@ -350,6 +427,8 @@ int main()
 
   testRemeshReplay();
   testCopyAllocatesAlike();
+  testTopologyId();
+  testToolTopologyId();
   testWeights();
   testDetachedAttr();
   testSavedFormUnchanged();

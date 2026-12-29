@@ -55,6 +55,7 @@ namespace sculptcore::brush {
     }
     if (meshLog) {
       meshLog->beginStep(hasDyntopo);
+      meshLog->trackTopology(preparedStepMesh_);
     }
     preparedStepId_ = meshLog ? meshLog->lastStepId() : -1;
   }

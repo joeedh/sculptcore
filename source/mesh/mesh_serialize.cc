@@ -492,9 +492,9 @@ void writeUndoSection(io::BinFile &pbf, Mesh &mesh, ElemData **eds, WeightRemap 
     }
   }
 
-  // Undo steps of UV edits hold the stamp, and refuse a mesh that has another
-  pbf.writeUint32(uint32_t(mesh.topo_stamp));
-  pbf.writeUint32(uint32_t(mesh.topo_stamp >> 32));
+  // Undo steps of UV edits hold the topology id, and refuse a mesh that has another
+  pbf.writeUint32(uint32_t(mesh.topologyId()));
+  pbf.writeUint32(uint32_t(mesh.topologyId() >> 32));
 
   pbf.writeUint32(uint32_t(mesh.attrStash.size()));
   Vector<uint8_t> buf;

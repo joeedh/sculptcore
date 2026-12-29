@@ -9,6 +9,7 @@ namespace sculptcore::meshlog {
     }
     setActiveMesh(m);
     beginStep(false);
+    trackTopology(m);
     mesh::ops::ExtrudeResult res;
     mesh::ops::extrudeRegion(*m, callbacks(), res, selectFlushPreferOpDomain);
     endStep();
@@ -25,6 +26,7 @@ namespace sculptcore::meshlog {
     }
     setActiveMesh(m);
     beginStep(false);
+    trackTopology(m);
     mesh::ops::ExtrudeResult res;
     mesh::ops::extrudeIndividual(*m, callbacks(), res, selectFlushPreferOpDomain);
     endStep();
@@ -41,6 +43,7 @@ namespace sculptcore::meshlog {
     }
     setActiveMesh(m);
     beginStep(false);
+    trackTopology(m);
     mesh::ops::ExtrudeResult res;
     mesh::ops::extrudeWireVerts(*m, callbacks(), res, selectFlushPreferOpDomain);
     endStep();
@@ -57,6 +60,7 @@ namespace sculptcore::meshlog {
     }
     setActiveMesh(m);
     beginStep(false);
+    trackTopology(m);
     mesh::ops::ExtrudeResult res;
     mesh::ops::splitFacesOff(*m, callbacks(), res, selectFlushPreferOpDomain);
     endStep();
@@ -73,6 +77,7 @@ namespace sculptcore::meshlog {
     }
     setActiveMesh(m);
     beginStep(false);
+    trackTopology(m);
     mesh::ops::subdivideEdges(
         *m, callbacks(), numCuts, outVerts, selectFlushPreferOpDomain);
     endStep();
@@ -86,6 +91,7 @@ namespace sculptcore::meshlog {
     }
     setActiveMesh(m);
     beginStep(false);
+    trackTopology(m);
     mesh::ops::loopCut(*m, callbacks(), seedEdge, outVerts);
     endStep();
   }
@@ -110,6 +116,7 @@ namespace sculptcore::meshlog {
     }
     setActiveMesh(m);
     beginStep(false);
+    trackTopology(m);
     mesh::ops::loopCut(*m, callbacks(), seed, outVerts);
     endStep();
   }

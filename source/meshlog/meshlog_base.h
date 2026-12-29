@@ -112,6 +112,10 @@ struct MeshLog {
     int snapActiveEdge = -1;
     int snapActiveFace = -1;
 
+    /** Mesh::topologyId() before and after the step, 0 if it was not tracked. */
+    uint64_t topoIdBefore = 0;
+    uint64_t topoIdAfter = 0;
+
     LogEntry() = default;
     LogEntry(const LogEntry &b) = default;
     LogEntry(LogEntry &&b) = default;
@@ -215,6 +219,11 @@ struct MeshLog {
   void setActiveMesh(mesh::Mesh *m);
 
   void beginStep(bool hasDyntopo);
+
+  /** Note the topology that the open step starts from, so that undo can bring its id
+   * back. Call before the step's first edit; setActiveMesh() does it for a step that is
+   * already open. Later calls in the same step do nothing. */
+  void trackTopology(mesh::Mesh *m);
 
   /** Current stroke id, masked to 16 bits (see AttrSaver stamp packing). Starts
    * at 1 so a freshly-stamped 0 element always reads as "not saved yet". */
@@ -576,6 +585,11 @@ private:
    * again → live becomes post-step. */
   void swapActiveElems(LogEntry &e);
 
+  /* Give the mesh the id `to` after the replay of a step. `start` is the id it had before
+   * the replay. If that is not `from`, the mesh was edited outside the log, and the ids
+   * held by others have to stay invalid. */
+  static void restoreTopologyId(mesh::Mesh *m, uint64_t start, uint64_t from, uint64_t to);
+
   /* Topo chunks restore elements with raw alloc/release + attr memcpys,
    * bypassing the auto-thawing topology mutators. On a frozen mesh the live
    * TOPO link pages are freed (getElemData == null), so thaw first. */
@@ -656,6 +670,7 @@ private:
   int curStep_;
   mesh::MeshCallbacks cb_;
   mesh::Mesh *active_mesh_ = nullptr;
+  mesh::Mesh *tracked_mesh_ = nullptr; // set by trackTopology until endStep
   /* The active mesh's deform pool, if it has one. A strong reference: chunks
    * hold their own too, but this one also survives a step being freed. */
   mesh::DeformPoolUser deform_pool_;

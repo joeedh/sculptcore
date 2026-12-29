@@ -24,6 +24,10 @@ namespace sculptcore::meshlog {
       chunk_stamp_.bump();
     }
     active_mesh_ = m;
+    if (!m) {
+      tracked_mesh_ = nullptr; // the mesh may be about to go away
+    }
+    trackTopology(m);
     // Bind the brush's save-gate columns up front (before any dab op fires a
     // callback) so stampUndoGate never allocs mid-stroke. See stampUndoGate.
     if (m) {
@@ -46,6 +50,7 @@ namespace sculptcore::meshlog {
     }
     entries.grow_one();
     entries.last().id = nextStepId_++;
+    tracked_mesh_ = nullptr;
     // Snapshot the pre-step active elements; undo/redo swap them back (see
     // swapActiveElems). Captured here so any setActiveElem during the step is the
     // post-step value the redo restores.
@@ -59,6 +64,18 @@ namespace sculptcore::meshlog {
     if (hasDyntopo) {
       pushTopoChunk();
     }
+  }
+
+
+  void MeshLog::trackTopology(mesh::Mesh *m)
+  {
+    const bool open =
+        curStep_ >= 0 && curStep_ < entries.size() && !entries[curStep_].finalized;
+    if (!m || !open || tracked_mesh_) {
+      return;
+    }
+    tracked_mesh_ = m;
+    curEntry().topoIdBefore = m->topologyId();
   }
 
 
@@ -172,6 +189,10 @@ namespace sculptcore::meshlog {
   void MeshLog::endStep()
   {
     finalizeStroke();
+    if (tracked_mesh_) {
+      curEntry().topoIdAfter = tracked_mesh_->topologyId();
+      tracked_mesh_ = nullptr;
+    }
     curStep_++;
     trimHistory();
   }
@@ -303,8 +324,11 @@ namespace sculptcore::meshlog {
     }
     Vector<int> vmap, emap, cmap, lmap, fmap;
     tree->computeLocalityMaps(vmap, emap, cmap, lmap, fmap);
-    pushReorderStep(vmap, emap, cmap, lmap, fmap);
+    beginStep(false);
+    trackTopology(tree->m);
+    pushReorderChunk(vmap, emap, cmap, lmap, fmap);
     tree->applyReorderIncremental(vmap, emap, cmap, lmap, fmap);
+    endStep();
     /* Element ids just moved; the recorded-in-chunk stamps are id-keyed. */
     chunk_stamp_.bump();
   }
@@ -318,6 +342,7 @@ namespace sculptcore::meshlog {
     if (tree->fragmentationStats().vertRatio < vertRatioThreshold) {
       return false;
     }
+    trackTopology(tree->m);
     /* Scoped (mechanism-B) compaction: relocate only the fragmented region, apply
      * O(region). The undo chunk stores the map SPARSELY — only the moved slots'
      * target values (O(moved)), not the full capacity-sized bijection — and

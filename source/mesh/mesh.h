@@ -77,6 +77,30 @@ struct Mesh : public MeshBase {
    * mutator (the make_, kill_ and reorder_ families); MeshTopoCache keys its
    * validity on it so any edit forces a rebuild. */
   uint64_t topo_stamp = 1;
+
+  /** Identifies the current topology to whoever holds element ids. It is the stamp,
+   * except that undo and redo bring back the id of the topology they restore. */
+  uint64_t topologyId() const
+  {
+    return topo_stamp == restored_stamp ? restored_id : topo_stamp;
+  }
+
+  /** Undo and redo call this after they put an earlier topology back. The stamp still
+   * goes up, past every id in use, so caches rebuild and no later edit repeats an id. */
+  void restoreTopologyId(uint64_t id)
+  {
+    if (topologyId() == id) {
+      return;
+    }
+    topo_stamp = (topo_stamp > id ? topo_stamp : id) + 1;
+    restored_stamp = topo_stamp;
+    restored_id = id;
+  }
+
+  /* The stamp that restoreTopologyId() left, and the id it stands for. */
+  uint64_t restored_stamp = 0;
+  uint64_t restored_id = 0;
+
   MeshTopoCache topo_cache;
 
   /* The host's "no face set" poly-group id (Blender's face_sets_color_default,
@@ -1163,13 +1187,13 @@ struct Mesh : public MeshBase {
     }
   }
 
-  /* topo_stamp, narrowed to a positive int for the binding (which carries no
+  /* topologyId(), narrowed to a positive int for the binding (which carries no
    * 64-bit integer). Callers only ever compare it for equality — "are the
    * handles I am holding still valid" — so the wrap at 2^31 topology edits
    * costs nothing. */
   int topoStamp()
   {
-    return int(topo_stamp & 0x7fffffffu);
+    return int(topologyId() & 0x7fffffffu);
   }
 
   /* Gather selected element indices for a domain into `out` (appended). Used by
