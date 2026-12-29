@@ -258,6 +258,13 @@ struct ElemData {
     return capacity_;
   }
 
+  /** Whether @p elem numbers a live element. Live numbers can run past `count`
+   * once elements have been freed, so range checks go through here. */
+  bool isLive(int elem)
+  {
+    return elem >= 0 && elem < capacity_ && !freemap[elem];
+  }
+
   void swap_attrs(int a, int b)
   {
     attrs.swap(a, b);

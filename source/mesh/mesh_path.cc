@@ -12,10 +12,10 @@ using litestl::util::Vector;
 bool shortestEdgePath(MeshBase *m, int vStart, int vEnd, Vector<int> &outVerts)
 {
   outVerts.clear();
-  const int n = m->v.count;
-  if (vStart < 0 || vEnd < 0 || vStart >= n || vEnd >= n) {
+  if (!m->v.isLive(vStart) || !m->v.isLive(vEnd)) {
     return false;
   }
+  const int n = int(m->v.capacity());
 
   constexpr double INF = 1e300;
   Vector<double> dist;

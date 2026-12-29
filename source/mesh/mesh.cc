@@ -823,14 +823,14 @@ void Mesh::featureVerts(int kind, util::Vector<int> &outIdx, util::Vector<float>
   }
   // De-dup endpoints across all flagged edges via a per-vert seen bitmap.
   util::Vector<uint8_t> seen;
-  seen.resize(size_t(v.count));
+  seen.resize(v.capacity());
   for (int e : this->e) {
     if (!view->get(e)) {
       continue;
     }
     for (int side = 0; side < 2; side++) {
       int vi = this->e.vs[e][side];
-      if (vi < 0 || vi >= v.count || seen[vi]) {
+      if (!v.isLive(vi) || seen[vi]) {
         continue;
       }
       seen[vi] = 1;
@@ -1040,7 +1040,7 @@ void Mesh::markAllSeams()
   }
   // Seam every edge so each face becomes its own UV chart — generateUVFromSeams
   // then planar-projects per face, i.e. a cuboid map. A test/demo helper.
-  for (int e0 : IndexRange(0, e.count)) {
+  for (int e0 : e) {
     boundary::setEdgeFlag(this, boundary::EDGE_SEAM, e0, true);
   }
   boundary::recomputeDirty(this);
@@ -1064,7 +1064,7 @@ void Mesh::fillVertexColorFromPosition()
   }
 
   math::float3 mn(1e30f, 1e30f, 1e30f), mx(-1e30f, -1e30f, -1e30f);
-  for (int i : IndexRange(0, v.count)) {
+  for (int i : v) {
     math::float3 &co = v.co[i];
     for (int k = 0; k < 3; k++) {
       if (co[k] < mn[k])
@@ -1078,7 +1078,7 @@ void Mesh::fillVertexColorFromPosition()
     if (size[k] < 1e-6f)
       size[k] = 1.0f;
   }
-  for (int i : IndexRange(0, v.count)) {
+  for (int i : v) {
     math::float3 &co = v.co[i];
     float r = (co[0] - mn[0]) / size[0];
     float g = (co[1] - mn[1]) / size[1];
@@ -1097,7 +1097,7 @@ void Mesh::vertexColor(int vert, util::Vector<float> &out)
       break;
     }
   }
-  if (!cdata || vert < 0 || vert >= v.count) {
+  if (!cdata || !v.isLive(vert)) {
     out.append(1.0f);
     out.append(1.0f);
     out.append(1.0f);

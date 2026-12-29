@@ -741,7 +741,7 @@ struct Mesh : public MeshBase {
    * don't marshal). Used by the polygroup brush's shift-to-extend sampling. */
   int faceGroup(int face)
   {
-    if (face < 0 || face >= f.count) {
+    if (!f.isLive(face)) {
       return 0;
     }
     if (!f.attrs.has(AttrType::INT, "group")) {
@@ -764,7 +764,7 @@ struct Mesh : public MeshBase {
       return 0;
     }
     int mx = 0;
-    for (int i = 0; i < f.count; i++) {
+    for (int i : f) {
       int g = (*data)[i];
       if (g > mx) {
         mx = g;
@@ -814,7 +814,7 @@ struct Mesh : public MeshBase {
    * both binding backends (see faceGroup). */
   int faceMaterial(int face)
   {
-    if (face < 0 || face >= f.count) {
+    if (!f.isLive(face)) {
       return 0;
     }
     if (!f.attrs.has(AttrType::SHORT, "material")) {
@@ -838,7 +838,7 @@ struct Mesh : public MeshBase {
       return 0;
     }
     int mx = 0;
-    for (int i = 0; i < f.count; i++) {
+    for (int i : f) {
       int m = int((*data)[i]);
       if (m > mx) {
         mx = m;
@@ -854,7 +854,7 @@ struct Mesh : public MeshBase {
   {
     if (!f.attrs.has(AttrType::SHORT, "material")) {
       if (slot == 0) {
-        for (int i = 0; i < f.count; i++) {
+        for (int i : f) {
           out.append(i);
         }
       }
@@ -865,7 +865,7 @@ struct Mesh : public MeshBase {
     if (!data) {
       return;
     }
-    for (int i = 0; i < f.count; i++) {
+    for (int i : f) {
       if (int((*data)[i]) == slot) {
         out.append(i);
       }
@@ -882,7 +882,7 @@ struct Mesh : public MeshBase {
       data = f.attrs.find_attribute(AttrType::SHORT, "material").get_data<short>();
     }
     for (int fi : faces) {
-      if (fi < 0 || fi >= f.count || !data) {
+      if (!f.isLive(fi) || !data) {
         out.append(0);
         continue;
       }
@@ -905,7 +905,7 @@ struct Mesh : public MeshBase {
       AttrRef &ref = f.attrs.ensure(AttrType::SHORT, "material", /*materialize=*/true);
       AttrData<short> *fresh = ref.get_data<short>();
       if (fresh) {
-        for (int i = 0; i < f.count; i++) {
+        for (int i : f) {
           (*fresh)[i] = 0;
         }
       }
@@ -916,7 +916,7 @@ struct Mesh : public MeshBase {
       return;
     }
     for (int fi : faces) {
-      if (fi >= 0 && fi < f.count) {
+      if (f.isLive(fi)) {
         data->materialize(fi);
         (*data)[fi] = short(slot);
       }
@@ -937,7 +937,7 @@ struct Mesh : public MeshBase {
     if (!data) {
       return;
     }
-    for (int i = 0; i < f.count; i++) {
+    for (int i : f) {
       if ((*data)[i] == group) {
         out.append(i);
       }
@@ -948,7 +948,7 @@ struct Mesh : public MeshBase {
   {
     *min = math::float3(FLT_MAX);
     *max = math::float3(-FLT_MAX);
-    for (int i = 0; i < v.count; i++) {
+    for (int i : v) {
       min->min(v.co[i]);
       max->max(v.co[i]);
     }

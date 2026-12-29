@@ -46,8 +46,9 @@ float3 faceAreaNormal(MeshBase *m, int f)
 
 int generateUVFromSeams(MeshBase *m, const char *uvName, float margin)
 {
-  const int nf = m->f.count;
-  const int nc = m->c.count;
+  // Arrays are indexed by element number, which can run past the live count
+  const int nf = int(m->f.capacity());
+  const int nc = int(m->c.capacity());
 
   // 1. Flood-fill faces into charts, not crossing seam edges. Resolve the seam
   // bool view once instead of a string-keyed lookup per corner per face.
@@ -59,7 +60,7 @@ int generateUVFromSeams(MeshBase *m, const char *uvName, float margin)
 
   int nCharts = 0;
   Vector<int> stack;
-  for (int f0 = 0; f0 < nf; f0++) {
+  for (int f0 : m->f) {
     if (chartId[f0] != -1)
       continue;
     chartId[f0] = nCharts;
@@ -104,7 +105,7 @@ int generateUVFromSeams(MeshBase *m, const char *uvName, float margin)
   t2s.resize(nCharts);
   for (int c = 0; c < nCharts; c++)
     nrmSum[c] = float3(0.0f, 0.0f, 0.0f);
-  for (int f = 0; f < nf; f++)
+  for (int f : m->f)
     nrmSum[chartId[f]] += faceAreaNormal(m, f);
   for (int c = 0; c < nCharts; c++) {
     float3 nrm = nrmSum[c];
@@ -131,7 +132,7 @@ int generateUVFromSeams(MeshBase *m, const char *uvName, float margin)
     minX[c] = minY[c] = 1e30f;
     maxX[c] = maxY[c] = -1e30f;
   }
-  for (int c = 0; c < nc; c++) {
+  for (int c : m->c) {
     int ch = chartId[m->l.f[m->c.l[c]]];
     float3 p = m->v.co[m->c.v[c]];
     float u = p.dot(t1s[ch]);
@@ -186,7 +187,7 @@ int generateUVFromSeams(MeshBase *m, const char *uvName, float margin)
   AttrRef &uref = m->c.attrs.ensure(AttrType::FLOAT2, uvName, /*materialize=*/true);
   uref.use = AttrUse::UV;
   auto *uv = uref.get_data<float2>();
-  for (int c = 0; c < nc; c++) {
+  for (int c : m->c) {
     int ch = chartId[m->l.f[m->c.l[c]]];
     float u = (rawUV[c][0] - minX[ch] + offX[ch]) * scale;
     float v = (rawUV[c][1] - minY[ch] + offY[ch]) * scale;
