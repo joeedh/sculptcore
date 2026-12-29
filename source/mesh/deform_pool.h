@@ -118,6 +118,10 @@ struct DeformPool {
 
   float weight(WeightSlot slot, int group) const;
 
+  /** Intern the run @p slot names in another pool, and return a slot of this one that the
+   * caller owns one reference to. */
+  WeightSlot internFrom(const DeformPool &src, WeightSlot slot);
+
   /** Reclaim slots that reached zero references and compact the arenas.
    * A safepoint operation — call between dabs, not during one. Slots named by a
    * live undo step have a reference and are never reclaimed. */
@@ -170,6 +174,10 @@ private:
 
   void initEmptySlot();
 };
+
+/** Exchange the runs two column elements name, where each names a slot of its own pool.
+ * With one pool the slots themselves change places and no reference count moves. */
+void swapWeightSlots(DeformPool &poolA, WeightSlot &a, DeformPool &poolB, WeightSlot &b);
 
 /**
  * A strong reference to a DeformPool: the mesh that created it, and every

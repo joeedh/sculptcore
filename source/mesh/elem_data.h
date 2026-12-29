@@ -187,6 +187,26 @@ struct ElemData {
     }
   }
 
+  /** Claim the slots in @p elems on an empty domain, growing it to @p capacity. The
+   * other slots stay free. */
+  void alloc_at(util::span<const int> elems, int capacity)
+  {
+    while (capacity_ < capacity) {
+      add_page();
+    }
+    for (int i : elems) {
+      alloc(i);
+    }
+    rebuild_free_structures();
+  }
+
+  /** Put the free slots in index order, so that two meshes with the same free slots
+   * hand them out in the same order. */
+  void sort_free_slots()
+  {
+    rebuild_free_structures();
+  }
+
   /* Number of currently-free slots within capacity. */
   int free_slots()
   {

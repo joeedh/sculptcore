@@ -214,8 +214,15 @@ struct ChunkElemData {
       /* See cpyFrom(): srcData's page for src_i may be lazily unmaterialized. */
       srcData->materializeElem(src_i);
 
-      // A WEIGHTS column needs nothing special here: the two sides exchange slot
-      // indices, so the reference each already holds simply moves with it.
+      if (ref.type == AttrType::WEIGHTS && attrs_.deform_pool && src.deform_pool) {
+        // Undo may have replaced the mesh, and its pool with it, since the capture
+        swapWeightSlots(*attrs_.deform_pool,
+                        *static_cast<WeightSlot *>(dstData->getElemData(dst_i)),
+                        *src.deform_pool,
+                        *static_cast<WeightSlot *>(srcData->getElemData(src_i)));
+        continue;
+      }
+
       memcpy(static_cast<void *>(buf), dstData->getElemData(dst_i), dstData->elemSize);
       memcpy(dstData->getElemData(dst_i), srcData->getElemData(src_i), dstData->elemSize);
       memcpy(srcData->getElemData(src_i), static_cast<void *>(buf), dstData->elemSize);

@@ -80,6 +80,14 @@ struct LogChunkTopo : public LogChunk {
     return l;
   }
 
+  /** Match every layout to the attrs @p m has now. */
+  void bindLayouts(mesh::Mesh *m)
+  {
+    for (int i = 0; i < int(layouts_.size()); i++) {
+      layouts_[i]->bind(group(m, LogElemKind(layout_keys_[i] >> 16)));
+    }
+  }
+
   /** key: (uint8_t kind << 32) | uint32_t(mesh_index)  →  log_id */
 
 #ifdef MESHLOG_ABSEIL_HASHMAP
@@ -327,6 +335,7 @@ struct LogChunkTopo : public LogChunk {
 
   void undo(mesh::Mesh *m, spatial::SpatialTree *tree) override
   {
+    bindLayouts(m);
     Vector<LogElem *> records = getSortedRecords();
 
     /* The raw alloc/release below bypass make_face/kill_face, so the spatial
@@ -417,6 +426,7 @@ struct LogChunkTopo : public LogChunk {
 
   void redo(mesh::Mesh *m, spatial::SpatialTree *tree) override
   {
+    bindLayouts(m);
     Vector<LogElem *> records = getSortedRecords();
 
     if (tree) {

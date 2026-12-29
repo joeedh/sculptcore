@@ -12,6 +12,7 @@ one monster header.
 #include "mesh/attribute.h"
 #include "mesh/attribute_bool.h"
 #include "mesh/attribute_enums.h"
+#include "mesh/deform_pool.h"
 #include "mesh/mesh.h"
 #include "meshlog_types.h"
 #include <cstdint>
@@ -26,10 +27,9 @@ namespace detail {
 /** Shared per-domain row layout: byte offsets/sizes for every attr of one
  * AttrGroup, computed once per (chunk, domain, attr-count) instead of per
  * captured row — the per-row recompute measured ~24% of a dyntopo dab's
- * wall. `count` doubles as the append-guard prefix: rows built on a layout
- * restore only the attrs that existed when it was built, so an AttrGroup
- * that has attrs *appended* between capture and replay stays safe (the new
- * trailing columns are simply not restored). Reordering is unsupported.
+ * wall. Rows restore only the attrs that existed when their layout was built.
+ * `bind` finds those attrs by name and type before a replay, because undo can
+ * replace the mesh with one whose attrs are in another order.
  * Owned by the LogChunkTopo whose rows reference it. */
 struct RowLayout {
   int count = 0;
@@ -37,6 +37,10 @@ struct RowLayout {
   bool skipTopo = false;
   Vector<int> offsets;
   Vector<int> sizes; /* bytes per attr cell (BOOL = 1) */
+  Vector<litestl::util::string> names;
+  Vector<mesh::AttrType> types;
+  /** Index of each attr in the group the rows are replayed on, or -1 if it has none. */
+  Vector<int> live;
 
   /* Byte offsets of the AttrType::WEIGHTS cells, so a row can retain/release
    * them without re-walking a live AttrGroup — which it has none of at
@@ -52,6 +56,9 @@ struct RowLayout {
     count = int(src.attrs.size());
     offsets.resize(count);
     sizes.resize(count);
+    names.resize(count);
+    types.resize(count);
+    live.resize(count);
     weight_cells.clear();
     total = 0;
     for (int i = 0; i < count; i++) {
@@ -59,6 +66,9 @@ struct RowLayout {
       int sz = (ref.type == mesh::AttrType::BOOL) ? 1 : int(ref.data->elemSize);
       offsets[i] = total;
       sizes[i] = sz;
+      names[i] = ref.name;
+      types[i] = ref.type;
+      live[i] = i;
       if (ref.type == mesh::AttrType::WEIGHTS && !(ref.flag & mesh::AttrFlag::NOCOPY)) {
         weight_cells.append(total);
       }
@@ -69,9 +79,34 @@ struct RowLayout {
     }
   }
 
+  /** Point `live` at the attrs of @p grp. Call before restoring or swapping rows. */
+  void bind(const mesh::AttrGroup &grp)
+  {
+    const int n = int(grp.attrs.size());
+    auto matches = [&](int attr, int i) {
+      return grp.attrs[i].type == types[attr] && grp.attrs[i].name == names[attr];
+    };
+    for (int attr = 0; attr < count; attr++) {
+      if (attr < n && matches(attr, attr)) {
+        live[attr] = attr;
+        continue;
+      }
+      live[attr] = -1;
+      for (int i = 0; i < n; i++) {
+        if (matches(attr, i)) {
+          live[attr] = i;
+          break;
+        }
+      }
+    }
+  }
+
   double memSize() const
   {
-    return double(sizeof(*this)) + double(offsets.size() + sizes.size()) * sizeof(int);
+    return double(sizeof(*this)) +
+           double(offsets.size() + sizes.size() + live.size()) * sizeof(int) +
+           double(names.size()) * sizeof(litestl::util::string) +
+           double(types.size()) * sizeof(mesh::AttrType);
   }
 };
 
@@ -131,9 +166,12 @@ struct ChunkElemRow {
     if (!layout_) {
       return; /* never captured */
     }
-    int n = dst.attrs.size() < layout_->count ? int(dst.attrs.size()) : layout_->count;
-    for (int i = 0; i < n; i++) {
-      mesh::AttrRef &ref = dst.attrs[i];
+    mesh::DeformPool *live_pool = dst.deform_pool;
+    for (int i = 0; i < layout_->count; i++) {
+      if (layout_->live[i] < 0) {
+        continue;
+      }
+      mesh::AttrRef &ref = dst.attrs[layout_->live[i]];
       if (layout_->skipTopo && (ref.flag & mesh::AttrFlag::TOPO))
         continue;
       if (ref.flag & mesh::AttrFlag::NOCOPY) {
@@ -152,11 +190,16 @@ struct ChunkElemRow {
           warnNullPage("writeTo", ref);
           continue;
         }
-        if (ref.type == mesh::AttrType::WEIGHTS && layout_->pool.ptr) {
-          // The element is being re-created, so its cell is a fresh default —
-          // but reassign is right either way, and the row keeps its own copy.
-          layout_->pool.ptr->reassign(*static_cast<mesh::WeightSlot *>(dst),
-                                      *reinterpret_cast<const mesh::WeightSlot *>(src));
+        if (ref.type == mesh::AttrType::WEIGHTS && layout_->pool.ptr && live_pool) {
+          mesh::WeightSlot &cell = *static_cast<mesh::WeightSlot *>(dst);
+          const mesh::WeightSlot saved = *reinterpret_cast<const mesh::WeightSlot *>(src);
+          if (live_pool == layout_->pool.ptr) {
+            live_pool->reassign(cell, saved);
+          } else {
+            const mesh::WeightSlot slot = live_pool->internFrom(*layout_->pool.ptr, saved);
+            live_pool->release(cell);
+            cell = slot;
+          }
           continue;
         }
         memcpy(dst, static_cast<const void *>(src), size_t(layout_->sizes[i]));
@@ -173,9 +216,11 @@ struct ChunkElemRow {
     if (!layout_) {
       return; /* never captured */
     }
-    int n = src.attrs.size() < layout_->count ? int(src.attrs.size()) : layout_->count;
-    for (int i = 0; i < n; i++) {
-      mesh::AttrRef &ref = src.attrs[i];
+    for (int i = 0; i < layout_->count; i++) {
+      if (layout_->live[i] < 0) {
+        continue;
+      }
+      mesh::AttrRef &ref = src.attrs[layout_->live[i]];
       if ((ref.flag & mesh::AttrFlag::TOPO) || (ref.flag & mesh::AttrFlag::NOCOPY)) {
         continue;
       }
@@ -210,9 +255,11 @@ struct ChunkElemRow {
       return; /* never captured */
     }
     uint8_t buf[64];
-    int n = live.attrs.size() < layout_->count ? int(live.attrs.size()) : layout_->count;
-    for (int i = 0; i < n; i++) {
-      mesh::AttrRef &ref = live.attrs[i];
+    for (int i = 0; i < layout_->count; i++) {
+      if (layout_->live[i] < 0) {
+        continue;
+      }
+      mesh::AttrRef &ref = live.attrs[layout_->live[i]];
       if ((ref.flag & mesh::AttrFlag::NOCOPY) ||
           (layout_->skipTopo && (ref.flag & mesh::AttrFlag::TOPO)))
       {
@@ -231,8 +278,13 @@ struct ChunkElemRow {
           warnNullPage("swapWith", ref);
           continue;
         }
-        // WEIGHTS needs no special case: the row and the mesh exchange slot
-        // indices, so the reference each holds moves with it.
+        if (ref.type == mesh::AttrType::WEIGHTS && layout_->pool.ptr && live.deform_pool) {
+          mesh::swapWeightSlots(*layout_->pool.ptr,
+                                *reinterpret_cast<mesh::WeightSlot *>(slot),
+                                *live.deform_pool,
+                                *static_cast<mesh::WeightSlot *>(live_p));
+          continue;
+        }
         size_t n = size_t(layout_->sizes[i]);
         memcpy(static_cast<void *>(buf), live_p, n);
         memcpy(live_p, static_cast<const void *>(slot), n);

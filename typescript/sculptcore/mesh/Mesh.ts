@@ -28,6 +28,7 @@ export interface Mesh {
   c: CornerData
   f: FaceData
   serialize_temp: boolean
+  serialize_undo: boolean
   recalc_normals(): void
   faceGroup(face: int32): int32
   maxFaceGroup(): int32

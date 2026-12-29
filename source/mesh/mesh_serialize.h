@@ -11,7 +11,11 @@ namespace serial {
 /* Bump when the on-disk layout or attribute semantics change, and register a
  * migration in mesh_serialize.cc::migrate() that upgrades the previous version
  * to this one. See that function for the extension point. */
-constexpr uint32_t kMeshFormatVersion = 6;
+constexpr uint32_t kMeshFormatVersion = 7;
+
+/* The version saved files carry. Version 7 is version 6 plus the undo section, which only
+ * a mesh with Mesh::serialize_undo set writes, so builds that read 6 can open new files. */
+constexpr uint32_t kMeshFileVersion = 6;
 
 /* Serialize every element domain of @p mesh — all builtin and custom
  * attributes plus topology — to @p out as a versioned, lz4hc-compressed blob.
@@ -20,6 +24,11 @@ constexpr uint32_t kMeshFormatVersion = 6;
  * a dense [0, count) range and topology references are remapped accordingly,
  * so the live mesh is left untouched and the file holds no holes. Attributes
  * flagged AttrFlag::TEMP are dropped. Returns false on write failure.
+ *
+ * With Mesh::serialize_undo set the blob is an undo copy instead: readMesh puts every
+ * element back at the index it had, and the free slots, the order of the disk and radial
+ * cycles and the detached attributes come back as they were. Writing it also sorts the mesh's free slots, so the
+ * mesh and its copy give new elements the same indices.
  *
  * Not const because attribute reads and element iteration go through
  * non-const accessors; the mesh is not logically modified. */

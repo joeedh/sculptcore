@@ -743,7 +743,7 @@ int Mesh::rebuildRadialCycles(bool createMissingEdges)
   return missing;
 }
 
-bool Mesh::rebuildDerivedTopo()
+bool Mesh::rebuildDerivedTopo(bool keepCycles)
 {
   // Dropped DERIVED columns arrive zero-filled (a valid-looking index 0), not
   // ELEM_NONE — so every rebuild below overwrites unconditionally and never
@@ -778,6 +778,30 @@ bool Mesh::rebuildDerivedTopo()
       nlists++;
     }
     f.list_count[fi] = nlists;
+  }
+
+  if (keepCycles) {
+    topo_stamp++;
+    for (int ei : this->e) {
+      for (int side = 0; side < 2; side++) {
+        const int next = e.disk[ei][side * 2 + 1];
+        e.disk[diskEdge(next)][diskSide(next) * 2] = diskPack(ei, side);
+      }
+    }
+    for (int ci : this->c) {
+      c.radial_prev[c.radial_next[ci]] = ci;
+    }
+    for (int ei : this->e) {
+      const int first = e.c[ei];
+      for (int ci = first; ci != ELEM_NONE;) {
+        c.e[ci] = ei;
+        ci = c.radial_next[ci];
+        if (ci == first) {
+          break;
+        }
+      }
+    }
+    return true;
   }
 
   // Disk then radial cycles (radial's find_edge walks the freshly built disk).

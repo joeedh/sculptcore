@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <utility>
 
 namespace sculptcore::mesh {
 
@@ -264,6 +265,28 @@ void DeformPool::reassign(WeightSlot &dst, WeightSlot src)
   retain(src);
   release(dst);
   dst = src;
+}
+
+WeightSlot DeformPool::internFrom(const DeformPool &src, WeightSlot slot)
+{
+  Vector<DeformWeight> run;
+  run.resize(src.runSize(slot));
+  src.copyRun(slot, run.data(), int(run.size()));
+  return intern(span<const DeformWeight>(run.data(), run.size()));
+}
+
+void swapWeightSlots(DeformPool &poolA, WeightSlot &a, DeformPool &poolB, WeightSlot &b)
+{
+  if (&poolA == &poolB) {
+    std::swap(a, b);
+    return;
+  }
+  const WeightSlot newA = poolA.internFrom(poolB, b);
+  const WeightSlot newB = poolB.internFrom(poolA, a);
+  poolA.release(a);
+  poolB.release(b);
+  a = newA;
+  b = newB;
 }
 
 int DeformPool::runSize(WeightSlot slot) const

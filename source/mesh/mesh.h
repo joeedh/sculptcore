@@ -115,6 +115,12 @@ struct Mesh : public MeshBase {
    * so files written with this set load everywhere. DERIVED stays dropped. */
   bool serialize_temp = false;
 
+  /** Serialization opt-in for the copies undo makes: writeMesh keeps every element at
+   * its own index, stores the free slots and the order of the disk and radial cycles, and
+   * includes the detached attributes. A MeshLog recorded on this mesh can then replay
+   * on the mesh read back. Saved files leave it off. */
+  bool serialize_undo = false;
+
   /* Live count of faces with >3 sides. Maintained incrementally by make_face /
    * kill_face (the only per-face create/destroy choke points), so == 0 is an
    * exact "mesh is all-triangles" predicate. Bulk loaders (readMesh) bypass
@@ -143,6 +149,7 @@ struct Mesh : public MeshBase {
     BIND_STRUCT_MEMBER(st, c);
     BIND_STRUCT_MEMBER(st, f);
     BIND_STRUCT_MEMBER(st, serialize_temp);
+    BIND_STRUCT_MEMBER(st, serialize_undo);
     BIND_STRUCT_METHOD(st, recalc_normals, MARGS());
     BIND_STRUCT_METHOD(st, faceGroup, MARGS("face"));
     BIND_STRUCT_METHOD(st, maxFaceGroup, MARGS());
@@ -978,8 +985,11 @@ struct Mesh : public MeshBase {
    * sentinel, since dropped columns arrive zero-filled, not sentinel-filled.
    * Returns false if a face loop references an edge absent from .edge.vs (a
    * corrupt file); the caller should fall back to validateAndRepair, which can
-   * synthesize the missing edge. Defined in mesh.cc. */
-  bool rebuildDerivedTopo();
+   * synthesize the missing edge. With @p keepCycles the disk and radial cycles keep the
+   * order given by .vert.e, .edge.c, .corner.radial_next and the next links of
+   * .edge.vs.disk, and only the links that follow from those are rebuilt. Defined in
+   * mesh.cc. */
+  bool rebuildDerivedTopo(bool keepCycles = false);
 
   /** Per-error repair-log lines from validateAndRepair (also echoed to stderr).
    * Not part of the mesh's serialized state; the app reads the count as a

@@ -48,6 +48,16 @@ namespace sculptcore::mesh {
  *   uint32 slotCount
  *   per slot: uint32 runLen; per entry: int32 group; float weight
  *   uint32 groupNameCount; per name: string
+ *
+ * A v7 payload is an undo copy (Mesh::serialize_undo). Its topology columns hold original
+ * indices. It includes the DERIVED columns that hold the order of the disk and radial
+ * cycles, with .edge.vs.disk cut down to an INT2 of the two next links. It has this
+ * section before the pool:
+ *   per domain: uint32 capacity; uint32 runCount; per run: int32 first; int32 length
+ *   uint32 topoStampLow; uint32 topoStampHigh
+ *   uint32 stashCount
+ *   per detached attr: uint32 present; if present: int32 domain; int32 count;
+ *                      uint32 slotCount; then one attr of slotCount rows, as above
  */
 namespace {
 
@@ -71,6 +81,23 @@ struct SerialDomain {
   Vector<SerialColumn> cols;
 };
 
+/** An attribute parked by Mesh::detachAttr. Entries keep their position, since undo steps
+ * name them by it; one that was reattached is written as not present. */
+struct SerialStash {
+  bool present = false;
+  int domain = 0;
+  int count = 0;
+  uint32_t slots = 0;
+  SerialColumn col;
+};
+
+/** Where an undo copy's elements go: the domain's capacity and its live slots, in the
+ * order of the column rows. */
+struct SerialSlots {
+  int capacity = 0;
+  Vector<int> elems;
+};
+
 struct SerialMesh {
   uint32_t version = 0;
   SerialDomain domains[5];
@@ -83,6 +110,12 @@ struct SerialMesh {
   Vector<int> pool_offsets;
   Vector<DeformWeight> pool_runs;
   Vector<string> group_names;
+
+  /** v7 undo section */
+  bool is_undo = false;
+  uint64_t topo_stamp = 0;
+  SerialSlots slots[5];
+  Vector<SerialStash> stash;
 };
 
 /**
@@ -294,24 +327,97 @@ void remapWeightColumn(Vector<uint8_t> &buf, WeightRemap &remap)
   }
 }
 
+uint32_t attrElemSize(AttrType type)
+{
+  uint32_t size = 1;
+  detail::type_dispatch(type, [&]<typename T>() {
+    if constexpr (!std::is_same_v<T, bool>) {
+      size = uint32_t(sizeof(T));
+    }
+  });
+  return size;
+}
+
+void writeColumnHeader(io::BinFile &pbf, AttrRef &attr, AttrType type)
+{
+  pbf.writeString(attr.name);
+  pbf.writeUint32(uint32_t(type));
+  pbf.writeUint32(uint32_t(int(attr.flag)));
+  pbf.writeUint32(attrElemSize(type));
+  pbf.writeUint32(uint32_t(int(attr.use))); // category (v2+)
+}
+
+void writeColumnBytes(io::BinFile &pbf, Vector<uint8_t> &buf)
+{
+  if (buf.size() > 0) {
+    pbf.stream.write(reinterpret_cast<const char *>(buf.data()),
+                     std::streamsize(buf.size()));
+  }
+}
+
+bool isDiskColumn(const string &name)
+{
+  return std::strcmp(name.c_str(), ".edge.vs.disk") == 0;
+}
+
+/** The DERIVED columns whose content depends on the order of the disk and radial cycles.
+ * Mesh::rebuildDerivedTopo works out the others from these. */
+bool holdsCycleOrder(const string &name)
+{
+  auto is = [&](const char *s) { return std::strcmp(name.c_str(), s) == 0; };
+  return isDiskColumn(name) || is(".vert.e") || is(".edge.c") ||
+         is(".corner.radial_next");
+}
+
+/** Cut the four links of each edge down to the two next links. */
+void packDiskColumn(Vector<uint8_t> &buf)
+{
+  int32_t *links = reinterpret_cast<int32_t *>(buf.data());
+  const size_t edges = buf.size() / (4 * sizeof(int32_t));
+  for (size_t i = 0; i < edges; i++) {
+    links[i * 2] = links[i * 4 + 1];
+    links[i * 2 + 1] = links[i * 4 + 3];
+  }
+  buf.resize(edges * 2 * sizeof(int32_t));
+}
+
+/** Inverse of packDiskColumn. The previous links stay unset. */
+void unpackDiskColumn(SerialColumn &col)
+{
+  const size_t edges = col.bytes.size() / (2 * sizeof(int32_t));
+  Vector<uint8_t> bytes;
+  bytes.resize(edges * 4 * sizeof(int32_t));
+  const int32_t *packed = reinterpret_cast<const int32_t *>(col.bytes.data());
+  int32_t *links = reinterpret_cast<int32_t *>(bytes.data());
+  for (size_t i = 0; i < edges; i++) {
+    links[i * 4] = links[i * 4 + 2] = ELEM_NONE;
+    links[i * 4 + 1] = packed[i * 2];
+    links[i * 4 + 3] = packed[i * 2 + 1];
+  }
+  col.type = AttrType::INT4;
+  col.elemSize = attrElemSize(col.type);
+  col.bytes = std::move(bytes);
+}
+
+/** A null @p topoMaps is for an undo copy: topology columns keep naming the original
+ * indices, and the columns that hold the order of the link cycles are included. */
 void writeDomain(io::BinFile &pbf,
                  ElemData &ed,
                  Vector<int> *maps,
-                 bool includeTemp,
+                 Vector<int> *topoMaps,
+                 AttrFlag skipMask,
                  WeightRemap &remap)
 {
   Vector<int> &selfMap = maps[domainIndex(ed.domain)];
   uint32_t count = uint32_t(ed.count);
 
-  /* DERIVED columns are always dropped (rebuilt on load); TEMP columns are
-   * dropped unless the mesh opts in (Mesh::serialize_temp — debug/repro saves).
-   * The format is name+type+flag self-describing, so readers need no change. */
-  const AttrFlag skipMask =
-      includeTemp ? AttrFlag::DERIVED : (AttrFlag::TEMP | AttrFlag::DERIVED);
+  auto skip = [&](AttrRef &attr) {
+    return bool(attr.flag & skipMask) && (topoMaps || !holdsCycleOrder(attr.name));
+  };
 
   uint32_t attrCount = 0;
   for (AttrRef &attr : ed.attrs.attrs) {
-    if (attr.flag & skipMask) {
+    if (skip(attr)) {
       continue;
     }
     attrCount++;
@@ -323,24 +429,12 @@ void writeDomain(io::BinFile &pbf,
 
   Vector<uint8_t> buf;
   for (AttrRef &attr : ed.attrs.attrs) {
-    if (attr.flag & skipMask) {
+    if (skip(attr)) {
       continue;
     }
 
-    uint32_t elemSize = 1;
-    if (attr.type != AttrType::BOOL) {
-      detail::type_dispatch(attr.type, [&]<typename T>() {
-        if constexpr (!std::is_same_v<T, bool>) {
-          elemSize = uint32_t(sizeof(T));
-        }
-      });
-    }
-
-    pbf.writeString(attr.name);
-    pbf.writeUint32(uint32_t(attr.type));
-    pbf.writeUint32(uint32_t(int(attr.flag)));
-    pbf.writeUint32(elemSize);
-    pbf.writeUint32(uint32_t(int(attr.use))); // category (v2+)
+    const bool packDisk = !topoMaps && isDiskColumn(attr.name);
+    writeColumnHeader(pbf, attr, packDisk ? AttrType::INT2 : attr.type);
 
     if (attr.type == AttrType::BOOL) {
       buf.resize(count);
@@ -349,7 +443,7 @@ void writeDomain(io::BinFile &pbf,
         buf[selfMap[old]] = view->get(old) ? 1 : 0;
       }
     } else {
-      gatherColumn(ed, attr, selfMap, elemSize, buf, count);
+      gatherColumn(ed, attr, selfMap, attrElemSize(attr.type), buf, count);
       if (attr.type == AttrType::WEIGHTS) {
         remapWeightColumn(buf, remap);
       }
@@ -358,8 +452,9 @@ void writeDomain(io::BinFile &pbf,
        * remap to apply). The name table is authoritative for that. */
       ElemType tgt = topoTarget(attr.name);
       if (int(tgt) != 0) {
-        bool packedDisk = std::strcmp(attr.name.c_str(), ".edge.vs.disk") == 0;
-        remapTopoColumn(buf, maps[domainIndex(tgt)], packedDisk);
+        if (topoMaps) {
+          remapTopoColumn(buf, topoMaps[domainIndex(tgt)], isDiskColumn(attr.name));
+        }
       } else if (attr.flag & AttrFlag::TOPO) {
         printf("mesh_serialize: unknown TOPO attr '%s' (custom topo attrs "
                "unsupported in v1)\n",
@@ -368,10 +463,65 @@ void writeDomain(io::BinFile &pbf,
       }
     }
 
-    if (buf.size() > 0) {
-      pbf.stream.write(reinterpret_cast<const char *>(buf.data()),
-                       std::streamsize(buf.size()));
+    if (packDisk) {
+      packDiskColumn(buf);
     }
+    writeColumnBytes(pbf, buf);
+  }
+}
+
+/** Must run before the pool section, since a detached WEIGHTS attr adds to `remap`. */
+void writeUndoSection(io::BinFile &pbf, Mesh &mesh, ElemData **eds, WeightRemap &remap)
+{
+  for (int d = 0; d < 5; d++) {
+    ElemData &ed = *eds[d];
+    Vector<int> runs; // first, length pairs
+    for (int i : ed) {
+      const int n = int(runs.size());
+      if (n > 0 && runs[n - 2] + runs[n - 1] == i) {
+        runs[n - 1]++;
+      } else {
+        runs.append(i);
+        runs.append(1);
+      }
+    }
+    pbf.writeUint32(uint32_t(ed.capacity()));
+    pbf.writeUint32(uint32_t(runs.size() / 2));
+    for (int v : runs) {
+      pbf.writeInt32(v);
+    }
+  }
+
+  // Undo steps of UV edits hold the stamp, and refuse a mesh that has another
+  pbf.writeUint32(uint32_t(mesh.topo_stamp));
+  pbf.writeUint32(uint32_t(mesh.topo_stamp >> 32));
+
+  pbf.writeUint32(uint32_t(mesh.attrStash.size()));
+  Vector<uint8_t> buf;
+  for (StashedAttr &st : mesh.attrStash) {
+    pbf.writeUint32(st.ref.data ? 1 : 0);
+    if (!st.ref.data) {
+      continue;
+    }
+    detail::type_dispatch(st.ref.type, [&]<typename T>() {
+      if constexpr (!std::is_same_v<T, bool>) { // detachAttr refuses BOOL
+        auto *data = static_cast<AttrData<T> *>(st.ref.data);
+        const int slots = data->size();
+        buf.resize(size_t(slots) * sizeof(T));
+        for (int i = 0; i < slots; i++) {
+          T val = data->safe_get(i);
+          std::memcpy(buf.data() + size_t(i) * sizeof(T), &val, sizeof(T));
+        }
+        pbf.writeInt32(st.domain);
+        pbf.writeInt32(st.count);
+        pbf.writeUint32(uint32_t(slots));
+      }
+    });
+    if (st.ref.type == AttrType::WEIGHTS) {
+      remapWeightColumn(buf, remap);
+    }
+    writeColumnHeader(pbf, st.ref, st.ref.type);
+    writeColumnBytes(pbf, buf);
   }
 }
 
@@ -438,6 +588,65 @@ void swapColumn(SerialColumn &col)
   }
 }
 
+SerialColumn readColumn(io::BinFile &pbf, uint32_t count, bool needSwap, uint32_t version)
+{
+  SerialColumn col;
+  col.name = pbf.readString();
+  col.type = AttrType(pbf.readUint32());
+  col.flag = AttrFlag(int(pbf.readUint32()));
+  col.elemSize = pbf.readUint32();
+  if (version >= 2) {
+    col.use = AttrUse(int(pbf.readUint32())); // category (v2+); else NONE
+  }
+
+  size_t nbytes = size_t(count) * col.elemSize;
+  col.bytes.resize(nbytes);
+  if (nbytes > 0) {
+    pbf.stream.read(reinterpret_cast<char *>(col.bytes.data()), std::streamsize(nbytes));
+    if (needSwap && col.type != AttrType::BOOL) {
+      swapColumn(col);
+    }
+  }
+  return col;
+}
+
+void readUndoSection(io::BinFile &pbf, SerialMesh &sm, bool needSwap, uint32_t version)
+{
+  sm.is_undo = true;
+  for (SerialColumn &col : sm.domains[domainIndex(EDGE)].cols) {
+    if (isDiskColumn(col.name)) {
+      unpackDiskColumn(col);
+    }
+  }
+  for (int d = 0; d < 5; d++) {
+    sm.slots[d].capacity = int(pbf.readUint32());
+    const uint32_t runs = pbf.readUint32();
+    for (uint32_t r = 0; r < runs; r++) {
+      const int first = pbf.readInt32();
+      const int length = pbf.readInt32();
+      for (int i = 0; i < length; i++) {
+        sm.slots[d].elems.append(first + i);
+      }
+    }
+  }
+
+  sm.topo_stamp = pbf.readUint32();
+  sm.topo_stamp |= uint64_t(pbf.readUint32()) << 32;
+
+  const uint32_t stashCount = pbf.readUint32();
+  for (uint32_t i = 0; i < stashCount; i++) {
+    SerialStash st;
+    st.present = pbf.readUint32() != 0;
+    if (st.present) {
+      st.domain = pbf.readInt32();
+      st.count = pbf.readInt32();
+      st.slots = pbf.readUint32();
+      st.col = readColumn(pbf, st.slots, needSwap, version);
+    }
+    sm.stash.append(std::move(st));
+  }
+}
+
 void readDomain(io::BinFile &pbf, SerialMesh &sm, bool needSwap, uint32_t version)
 {
   uint32_t domRaw = pbf.readUint32();
@@ -450,25 +659,7 @@ void readDomain(io::BinFile &pbf, SerialMesh &sm, bool needSwap, uint32_t versio
   sd.cols.resize(0);
 
   for (uint32_t a = 0; a < attrCount; a++) {
-    SerialColumn col;
-    col.name = pbf.readString();
-    col.type = AttrType(pbf.readUint32());
-    col.flag = AttrFlag(int(pbf.readUint32()));
-    col.elemSize = pbf.readUint32();
-    if (version >= 2) {
-      col.use = AttrUse(int(pbf.readUint32())); // category (v2+); else NONE
-    }
-
-    size_t nbytes = size_t(count) * col.elemSize;
-    col.bytes.resize(nbytes);
-    if (nbytes > 0) {
-      pbf.stream.read(reinterpret_cast<char *>(col.bytes.data()),
-                      std::streamsize(nbytes));
-      if (needSwap && col.type != AttrType::BOOL) {
-        swapColumn(col);
-      }
-    }
-    sd.cols.append(std::move(col));
+    sd.cols.append(readColumn(pbf, count, needSwap, version));
   }
 }
 
@@ -528,8 +719,8 @@ bool hasWeightColumn(SerialMesh &sm)
  * Builtins already exist from the domain ctor (ensure is a no-op); custom attrs
  * are created. alloc() on a fresh domain hands out dense 0..count-1, matching
  * the dense column layout, so topology refs (already remapped on write) are
- * written verbatim. */
-void buildDomain(ElemData &ed, SerialDomain &sd)
+ * written verbatim. An undo copy passes @p slots, and row i goes to its i-th slot. */
+void buildDomain(ElemData &ed, SerialDomain &sd, SerialSlots *slots)
 {
   for (SerialColumn &col : sd.cols) {
     ed.attrs.ensure(col.type, col.name);
@@ -550,9 +741,16 @@ void buildDomain(ElemData &ed, SerialDomain &sd)
     }
   }
 
-  for (uint32_t i = 0; i < sd.count; i++) {
-    ed.alloc();
+  const bool atSlots = slots != nullptr;
+  if (atSlots) {
+    ed.alloc_at(litestl::util::span<const int>(slots->elems.data(), slots->elems.size()),
+                slots->capacity);
+  } else {
+    for (uint32_t i = 0; i < sd.count; i++) {
+      ed.alloc();
+    }
   }
+  auto elemAt = [&](uint32_t row) { return atSlots ? slots->elems[int(row)] : int(row); };
 
   for (SerialColumn &col : sd.cols) {
     AttrRef ref = ed.attrs.find_attribute(col.type, col.name);
@@ -569,7 +767,7 @@ void buildDomain(ElemData &ed, SerialDomain &sd)
     if (col.type == AttrType::BOOL) {
       auto *view = static_cast<BoolAttrView *>(ref.data);
       for (uint32_t i = 0; i < sd.count; i++) {
-        view->set(int(i), col.bytes[i] != 0);
+        view->set(elemAt(i), col.bytes[i] != 0);
       }
     } else {
       detail::type_dispatch(col.type, [&]<typename T>() {
@@ -583,14 +781,50 @@ void buildDomain(ElemData &ed, SerialDomain &sd)
           }
           auto *data = static_cast<AttrData<T> *>(ref.data);
           for (uint32_t i = 0; i < sd.count; i++) {
-            data->materialize(int(i));
-            std::memcpy(data->getElemData(int(i)),
+            const int elem = elemAt(i);
+            data->materialize(elem);
+            std::memcpy(data->getElemData(elem),
                         col.bytes.data() + size_t(i) * col.elemSize,
                         col.elemSize);
           }
         }
       });
     }
+  }
+}
+
+/** Rebuild the detached attrs. Must run before restoreWeights, which fills in the cells
+ * of a WEIGHTS one. */
+void buildStash(Mesh &mesh, SerialMesh &sm)
+{
+  for (SerialStash &src : sm.stash) {
+    StashedAttr st;
+    if (src.present) {
+      st.ref = AttrRef(src.col.type, src.col.name);
+      st.ref.flag = src.col.flag;
+      st.ref.use = src.col.use;
+      AttrMergePolicy policy = resolveMergePolicy(src.col.type, src.col.name);
+      st.ref.merge = policy.merge;
+      st.ref.merge_fn = policy.fn;
+      st.domain = src.domain;
+      st.count = src.count;
+      detail::type_dispatch(src.col.type, [&]<typename T>() {
+        if constexpr (!std::is_same_v<T, bool>) {
+          auto *data =
+              alloc::New<AttrData<T>>("AttrData", src.col.name, int(src.slots));
+          data->materialize_all();
+          if (src.col.type != AttrType::WEIGHTS) {
+            for (uint32_t i = 0; i < src.slots; i++) {
+              std::memcpy(static_cast<void *>(data->getElemData(int(i))),
+                          src.col.bytes.data() + size_t(i) * sizeof(T),
+                          sizeof(T));
+            }
+          }
+          st.ref.data = data;
+        }
+      });
+    }
+    mesh.attrStash.append(st);
   }
 }
 
@@ -615,6 +849,12 @@ void restoreWeights(Mesh &mesh, SerialMesh &sm)
         sm.pool_runs.data() + start, end - start)));
   }
 
+  auto assign = [&](AttrData<WeightSlot> &data, int elem, int32_t id) {
+    WeightSlot slot = (id >= 0 && size_t(id) < dense.size()) ? dense[id] : WeightSlot(0);
+    data.materialize(elem);
+    pool->reassign(data[elem], slot);
+  };
+
   ElemData *eds[5] = {&mesh.v, &mesh.e, &mesh.c, &mesh.l, &mesh.f};
   for (int d = 0; d < 5; d++) {
     SerialDomain &sd = sm.domains[d];
@@ -630,12 +870,19 @@ void restoreWeights(Mesh &mesh, SerialMesh &sm)
       auto *data = static_cast<AttrData<WeightSlot> *>(ref.data);
       const int32_t *ids = reinterpret_cast<const int32_t *>(col.bytes.data());
       for (uint32_t i = 0; i < sd.count; i++) {
-        const int32_t id = ids[i];
-        WeightSlot slot =
-            (id >= 0 && size_t(id) < dense.size()) ? dense[id] : WeightSlot(0);
-        data->materialize(int(i));
-        pool->reassign((*data)[int(i)], slot);
+        assign(*data, sm.is_undo ? sm.slots[d].elems[int(i)] : int(i), ids[i]);
       }
+    }
+  }
+
+  for (int s = 0; s < int(sm.stash.size()); s++) {
+    if (!sm.stash[s].present || sm.stash[s].col.type != AttrType::WEIGHTS) {
+      continue;
+    }
+    auto *data = static_cast<AttrData<WeightSlot> *>(mesh.attrStash[s].ref.data);
+    const int32_t *ids = reinterpret_cast<const int32_t *>(sm.stash[s].col.bytes.data());
+    for (uint32_t i = 0; i < sm.stash[s].slots; i++) {
+      assign(*data, int(i), ids[i]);
     }
   }
 
@@ -718,6 +965,10 @@ bool migrate(SerialMesh &sm)
       sm.version = 6;
       break;
     }
+    case 6:
+      // v7 is an undo copy, which readMesh tells apart by the section it carries
+      sm.version = 7;
+      break;
     default:
       return false;
     }
@@ -761,12 +1012,27 @@ bool writeMeshRaw(Mesh &mesh, std::iostream &out)
     }
   }
 
+  /* DERIVED columns are rebuilt on load. An undo copy keeps the ones that hold the order
+   * of the disk and radial cycles, since the log swaps single links of them. TEMP columns
+   * are debug/repro only (Mesh::serialize_temp). */
+  AttrFlag skipMask = AttrFlag::DERIVED;
+  if (!mesh.serialize_temp) {
+    skipMask = skipMask | AttrFlag::TEMP;
+  }
+
   io::BinFile pbf(out); // payload uses no file header; host-endian columns
   WeightRemap remap(mesh.deformPoolOrNull());
   for (int d = 0; d < 5; d++) {
-    writeDomain(pbf, *eds[d], maps, mesh.serialize_temp, remap);
+    writeDomain(
+        pbf, *eds[d], maps, mesh.serialize_undo ? nullptr : maps, skipMask, remap);
   }
-  writeLayerTable(pbf, mesh);   // v3+
+  writeLayerTable(pbf, mesh); // v3+
+  if (mesh.serialize_undo) {
+    writeUndoSection(pbf, mesh, eds, remap); // v7
+    for (ElemData *ed : eds) {
+      ed->sort_free_slots();
+    }
+  }
   writePoolSection(pbf, remap); // v6+; last, so `remap` is complete
   return bool(out);
 }
@@ -785,7 +1051,9 @@ bool writeMesh(Mesh &mesh, std::ostream &out)
   size_t rawSize = payload.size();
 
   Vector<uint8_t> comp;
-  size_t compSize = io::compressBlock(payload.data(), rawSize, comp);
+  const int level =
+      mesh.serialize_undo ? io::kFastCompressLevel : io::kDefaultCompressLevel;
+  size_t compSize = io::compressBlock(payload.data(), rawSize, comp, level);
   if (compSize == 0) {
     return false;
   }
@@ -794,7 +1062,7 @@ bool writeMesh(Mesh &mesh, std::ostream &out)
   io::BinFile obf(fs);
   obf.compressed = true;
   obf.writeHeader();
-  obf.writeUint32(kMeshFormatVersion);
+  obf.writeUint32(mesh.serialize_undo ? kMeshFormatVersion : kMeshFileVersion);
   obf.writeUint32(uint32_t(rawSize));
   obf.writeUint32(uint32_t(compSize));
   obf.stream.write(reinterpret_cast<const char *>(comp.data()),
@@ -851,6 +1119,9 @@ bool readMesh(Mesh &mesh, std::istream &in)
   if (version >= 3) {
     readLayerTable(pbf, sm);
   }
+  if (version >= 7) {
+    readUndoSection(pbf, sm, needSwap, version);
+  }
   if (version >= 6) {
     readPoolSection(pbf, sm);
   }
@@ -869,8 +1140,9 @@ bool readMesh(Mesh &mesh, std::istream &in)
 
   ElemData *eds[5] = {&mesh.v, &mesh.e, &mesh.c, &mesh.l, &mesh.f};
   for (int d = 0; d < 5; d++) {
-    buildDomain(*eds[d], sm.domains[d]);
+    buildDomain(*eds[d], sm.domains[d], sm.is_undo ? &sm.slots[d] : nullptr);
   }
+  buildStash(mesh, sm);
   restoreWeights(mesh, sm);
   mesh.sculptLayers = std::move(sm.layers);
 
@@ -879,8 +1151,9 @@ bool readMesh(Mesh &mesh, std::istream &in)
    * versions: a pre-v5 file's stale link columns loaded above are overwritten —
    * wasted read, but one always-exercised path. A false return means a face loop
    * referenced an edge absent from .edge.vs (corrupt file); fall back to the full
-   * repair, which can synthesize the missing edge. */
-  if (!mesh.rebuildDerivedTopo()) {
+   * repair, which can synthesize the missing edge. An undo copy carries the order of the
+   * cycles, which the log depends on. */
+  if (!mesh.rebuildDerivedTopo(sm.is_undo)) {
     mesh.validateAndRepair();
   }
 
@@ -896,6 +1169,10 @@ bool readMesh(Mesh &mesh, std::istream &in)
    * carries the source flags (seam/sharp/group) but no recomputed classification.
    * Mark everything dirty so the first buildSeamBatch / stroke rebuilds it. */
   boundary::markAllDirty(&mesh);
+
+  if (sm.is_undo) {
+    mesh.topo_stamp = sm.topo_stamp; // last, since building the mesh counts it up
+  }
   return true;
 }
 
