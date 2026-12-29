@@ -193,14 +193,15 @@ int packGeometry(mesh::Mesh &m,
                  Vector<float> &mask)
 {
   if (faceMode) {
-    int faceCount = m.f.count;
+    int faceCount = m.f.liveEnd();
     co.resize(size_t(faceCount) * 3);
     no.resize(size_t(faceCount) * 3);
     mask.resize(size_t(faceCount));
     for (int fi = 0; fi < faceCount; fi++) {
-      mesh::FaceProxy fp(&m, fi);
-      float3 ctr = fp.calc_center();
-      float3 fn = m.f.no[fi];
+      // A freed face has no corners to walk
+      const bool live = m.f.isLive(fi);
+      float3 ctr = live ? mesh::FaceProxy(&m, fi).calc_center() : float3(0.0f);
+      float3 fn = live ? m.f.no[fi] : float3(0.0f);
       co[fi * 3 + 0] = ctr[0];
       co[fi * 3 + 1] = ctr[1];
       co[fi * 3 + 2] = ctr[2];
@@ -212,7 +213,7 @@ int packGeometry(mesh::Mesh &m,
     return faceCount;
   }
 
-  int vcount = m.v.count;
+  int vcount = m.v.liveEnd();
   co.resize(size_t(vcount) * 3);
   no.resize(size_t(vcount) * 3);
   mask.resize(size_t(vcount));
@@ -231,7 +232,7 @@ int packGeometry(mesh::Mesh &m,
 
 void packAutomask(mesh::Mesh &m, const Brush &brush, Vector<float> &out)
 {
-  int vcount = m.v.count;
+  int vcount = m.v.liveEnd();
   out.resize(size_t(vcount));
 
   // Cavity only — the view-normal contributor is evaluated dynamically in the
@@ -262,7 +263,7 @@ void packAutomask(mesh::Mesh &m, const Brush &brush, Vector<float> &out)
 
   CavityScratch scr;
   for (int i = 0; i < vcount; i++) {
-    out[i] = cavityFactor(&m, i, cp, scr);
+    out[i] = m.v.isLive(i) ? cavityFactor(&m, i, cp, scr) : 1.0f;
   }
 }
 
@@ -359,7 +360,9 @@ void chunkNodes(const Vector<spatial::SpatialNode *> &nodes,
 void GpuNormalTopology::build(mesh::Mesh &m)
 {
   litestl::util::Vector<mesh::Tri> tris;
-  mesh::triangulate(m, litestl::util::IndexRange(0, m.f.count), tris);
+  for (int f : m.f) {
+    mesh::triangulateFace(m, f, tris);
+  }
 
   Vector<uint32_t> flat;
   flat.resize(tris.size() * 3);
@@ -368,7 +371,7 @@ void GpuNormalTopology::build(mesh::Mesh &m)
       flat[size_t(t) * 3 + j] = uint32_t(tris[t].v[j]);
     }
   }
-  buildFromArrays(flat.data(), int(tris.size()), m.v.count);
+  buildFromArrays(flat.data(), int(tris.size()), m.v.liveEnd());
 }
 
 void GpuNormalTopology::buildFromArrays(const uint32_t *tris,

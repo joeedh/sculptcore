@@ -13,11 +13,12 @@ DrawBatch *MeshBatchManager::createMeshBatch(sculptcore::gpu::GPUManager *mgr)
 {
   Vector<Tri> tris;
 
-  auto result = triangulate(*m, IndexRange(0, m->f.count), tris);
-
-  if (!result) {
-    result.printError();
-    return nullptr;
+  for (int f : m->f) {
+    auto result = triangulateFace(*m, f, tris);
+    if (!result) {
+      result.printError();
+      return nullptr;
+    }
   }
 
 // #define TRI_DRAW_LINES

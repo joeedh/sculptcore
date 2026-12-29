@@ -171,9 +171,95 @@ static void runTest()
   test_assert(maxErr() == 0.0f);
 }
 
+// A mesh whose low element numbers were freed, as dynamic topology leaves it:
+// every blob must have room for the highest live number, not just the count.
+static void runGapTest()
+{
+  Scene scene(64, 64, /*headless=*/true);
+  test_assert(script::run(scene, "make_cube subdivs=8 size=0.5\n", ".").ok);
+
+  Mesh *m = scene.mesh;
+  const int cut = m->v.count / 4;
+  for (int v = 0; v < cut; v++) {
+    m->kill_vertex(v);
+  }
+  int last = -1;
+  for (int v : m->v) {
+    last = v;
+  }
+  test_assert(last >= m->v.count);
+  test_assert(script::run(scene, "build_spatial leaf_limit=256 depth_limit=8\n", ".").ok);
+
+  scene.currentTool = sculptcore::brush::SculptBrushes::KELVINLET;
+  scene.brush.radius = 0.2f;
+  scene.brush.automask_cavity = true;
+  scene.brush.writeProps();
+
+  sculptcore::brush::CommandExecutor exec(scene.tree, &scene.brush);
+  exec.meshLog = &scene.meshLog;
+  exec.setStrokeGen(1);
+  exec.beginStep(false);
+
+  void *s = GpuBrush_beginStroke(
+      m, scene.tree, &scene.brush, &scene.meshLog, int(scene.currentTool));
+  test_assert(s != nullptr);
+  const int n = GpuBrush_info(s, brush::GPUBRUSH_INFO_ELEM_COUNT);
+  fprintf(stderr, "gap mesh: live=%d last=%d elemCount=%d\n", m->v.count, last, n);
+  test_assert(n == last + 1);
+  const int f32 = int(sizeof(float));
+  test_assert(GpuBrush_dataSize(s, brush::GPUBRUSH_DATA_CO) == n * 3 * f32);
+  test_assert(GpuBrush_dataSize(s, brush::GPUBRUSH_DATA_NO) == n * 3 * f32);
+  test_assert(GpuBrush_dataSize(s, brush::GPUBRUSH_DATA_MASK) == n * f32);
+  test_assert(GpuBrush_dataSize(s, brush::GPUBRUSH_DATA_AUTOMASK) == n * f32);
+  test_assert(GpuBrush_dataSize(s, brush::GPUBRUSH_DATA_LIVE_CO) == n * 3 * f32);
+  if (n != last + 1) {
+    // The reads below would run past the blobs
+    GpuBrush_free(s);
+    exec.endStep();
+    return;
+  }
+
+  const float *co =
+      static_cast<const float *>(GpuBrush_dataPtr(s, brush::GPUBRUSH_DATA_CO));
+  for (int v : m->v) {
+    test_assert(float3(co[v * 3 + 0], co[v * 3 + 1], co[v * 3 + 2]) == m->v.co[v]);
+  }
+
+  // A dab over the whole mesh reaches every live vertex
+  test_assert(GpuBrush_marshalDab(s, 0, 0, 0, 0, 0, 1, 0.2f, 10.0f, 0, 0) > 0);
+  test_assert(GpuBrush_info(s, brush::GPUBRUSH_INFO_UNIQUE_COUNT) == m->v.count);
+
+  // The normal pass has every live triangle, and lists it under its vertices
+  int tris = 0;
+  for (int f : m->f) {
+    tris += m->l.size[m->f.l[f]] - 2;
+  }
+  test_assert(GpuBrush_info(s, brush::GPUBRUSH_INFO_TRI_COUNT) == tris);
+  test_assert(GpuBrush_dataSize(s, brush::GPUBRUSH_DATA_VERT_TRI_META) == n * 2 * 4);
+  test_assert(GpuBrush_dataSize(s, brush::GPUBRUSH_DATA_VERT_TRI_LIST) == tris * 3 * 4);
+  const uint32_t *tv =
+      static_cast<const uint32_t *>(GpuBrush_dataPtr(s, brush::GPUBRUSH_DATA_TRI_VERTS));
+  for (int i = 0; i < tris * 3; i++) {
+    test_assert(m->v.isLive(int(tv[i])));
+  }
+
+  // Moving the last vertex lands on it, and undo puts it back
+  const float3 before = m->v.co[last];
+  litestl::util::Vector<float> out;
+  out.resize(size_t(n) * 3);
+  std::memcpy(out.data(), co, out.size() * sizeof(float));
+  out[last * 3 + 2] += 0.5f;
+  GpuBrush_endStroke(s, out.data(), nullptr, n);
+  exec.endStep();
+  test_assert(m->v.co[last][2] == before[2] + 0.5f);
+  scene.meshLog.undo(m, scene.tree);
+  test_assert(m->v.co[last] == before);
+}
+
 int main()
 {
   setvbuf(stdout, nullptr, _IONBF, 0);
   runTest();
+  runGapTest();
   return test_end();
 }

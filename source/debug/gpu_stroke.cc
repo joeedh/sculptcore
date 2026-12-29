@@ -155,7 +155,7 @@ bool GpuStrokeSession::begin(Scene &scene, std::string &err)
   grabMode_ = kinfo->grabMode;
 
   mesh::Mesh *m = scene.mesh;
-  vcount_ = m->v.count;
+  vcount_ = m->v.liveEnd();
 
   // A prior C++-backend stroke leaves the mesh in frozen-topology mode (it
   // drops f.l/l.c/c.next/l.size, keeping only .corner.v, and re-freezes on its

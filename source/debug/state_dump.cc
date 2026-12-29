@@ -41,7 +41,7 @@ void dumpMesh(std::FILE *f, mesh::Mesh *m, bool &first)
   // sensitive-but-fp-tolerant golden signature for brush output —
   // accumulated in double so the reduction itself doesn't lose bits.
   double sx = 0.0, sy = 0.0, sz = 0.0, sq = 0.0;
-  for (int i = 0; i < m->v.count; i++) {
+  for (int i : m->v) {
     float3 co = m->v.co[i];
     sx += co[0];
     sy += co[1];
@@ -93,7 +93,7 @@ void dumpMesh(std::FILE *f, mesh::Mesh *m, bool &first)
       continue;
     }
     double sum = 0.0, sqs = 0.0;
-    for (int i = 0; i < m->v.count; i++) {
+    for (int i : m->v) {
       float c[4] = {0, 0, 0, 0};
       switch (a.type) {
       case mesh::AttrType::FLOAT:
@@ -163,7 +163,7 @@ void dumpMesh(std::FILE *f, mesh::Mesh *m, bool &first)
       long long entries = 0, groupSum = 0;
       double sum = 0.0, sqs = 0.0;
       mesh::DeformWeight run[mesh::DEFORM_MAX_INFLUENCES];
-      for (int i = 0; i < m->v.count; i++) {
+      for (int i : m->v) {
         const int n = w.getRun(i, run, mesh::DEFORM_MAX_INFLUENCES);
         entries += n;
         for (int k = 0; k < n; k++) {
@@ -203,7 +203,7 @@ void dumpMesh(std::FILE *f, mesh::Mesh *m, bool &first)
     }
     double sum = 0.0, sqs = 0.0;
     bool handled = true;
-    for (int i = 0; i < m->f.count; i++) {
+    for (int i : m->f) {
       double v = 0.0;
       switch (a.type) {
       case mesh::AttrType::INT:

@@ -265,6 +265,17 @@ struct ElemData {
     return elem >= 0 && elem < capacity_ && !freemap[elem];
   }
 
+  /** One past the highest live number: the length an array needs to be indexed
+   * by element number. Equals `count` when there are no gaps. */
+  int liveEnd()
+  {
+    int end = capacity_;
+    while (end > 0 && freemap[end - 1]) {
+      end--;
+    }
+    return end;
+  }
+
   void swap_attrs(int a, int b)
   {
     attrs.swap(a, b);

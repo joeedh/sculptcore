@@ -74,8 +74,10 @@ void packStrokePath(const Brush &brush, litestl::util::Vector<ComputeStrokeSampl
 /** Pack full-mesh geometry for beginStroke: tightly packed xyz co/no plus one
  * mask float per element. Vertex mode reads m.v.* and the tree mesh's mask
  * (zeros when `tree` is null); face mode packs face centroids/normals with a
- * zero dummy mask (face kernels never read binding 2). Returns the element
- * count (verts or faces). Face mode walks live topology — thaw first. */
+ * zero dummy mask (face kernels never read binding 2). The arrays are indexed
+ * by element number, so the returned length (verts or faces) is liveEnd(), which
+ * is above the live count when there are gaps. Face mode walks live topology —
+ * thaw first. */
 int packGeometry(mesh::Mesh &m,
                  spatial::SpatialTree *tree,
                  bool faceMode,
