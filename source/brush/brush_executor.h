@@ -2060,15 +2060,11 @@ public:
       if (!lastUniformValidationOk())
         return -1;
     }
-    if (params && meshLog) {
-      /* Per-dab seal: deactivate this dab's topo chunk NOW (finalizing its
-         Created end-states) so the next dab's topo captures land in a fresh
-         chunk. Without it one step-wide chunk captures an Existed vert's
-         begin-body at its FIRST TOPO touch â€” mid-step for verts the brush
-         deformed in earlier dabs â€” and that stale body, sitting at position
-         0, wins the reverse-order undo over the element store's true
-         pre-step row (the multistep undo corruption). */
-      meshLog->pushTopoChunk();
+    if (meshLog) {
+      // Every dab seals its chunk, with or without dyntopo. A chunk left open could be older
+      // than the element store, and undo would then apply its mid-step rows last
+      // (see "Per-dab topo chunks" in documentation/meshlog.md)
+      meshLog->sealTopoChunk();
     }
     clearIsFirstOfStep();
     return topoApplied;
@@ -2109,15 +2105,11 @@ public:
       if (!lastUniformValidationOk())
         return -1;
     }
-    if (params && meshLog) {
-      /* Per-dab seal: deactivate this dab's topo chunk NOW (finalizing its
-         Created end-states) so the next dab's topo captures land in a fresh
-         chunk. Without it one step-wide chunk captures an Existed vert's
-         begin-body at its FIRST TOPO touch â€” mid-step for verts the brush
-         deformed in earlier dabs â€” and that stale body, sitting at position
-         0, wins the reverse-order undo over the element store's true
-         pre-step row (the multistep undo corruption). */
-      meshLog->pushTopoChunk();
+    if (meshLog) {
+      // Every dab seals its chunk, with or without dyntopo. A chunk left open could be older
+      // than the element store, and undo would then apply its mid-step rows last
+      // (see "Per-dab topo chunks" in documentation/meshlog.md)
+      meshLog->sealTopoChunk();
     }
     clearIsFirstOfStep();
     return topoApplied;

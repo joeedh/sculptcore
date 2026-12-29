@@ -468,8 +468,8 @@ CommandExecutor::applyResolvedProgram(BrushProgram *program,
     curCaptureSlot = -1;
     tree->updateQueries();
   }
-  if (topology && meshLog)
-    meshLog->pushTopoChunk();
+  if (meshLog)
+    meshLog->sealTopoChunk();
   clearIsFirstOfStep();
   return {};
 }

@@ -82,8 +82,11 @@ step) and a cursor `curStep_`. Notable members:
 * `hasTopoChunk()` — whether the current step has ever pushed a topo
   chunk (sticky for the life of the step, even across dabs).
 * `pushTopoChunk()` — finalizes the currently-active topo chunk (if any)
-  then allocates a fresh one and makes it active. Called once per dyntopo
-  dab by the host (after `applyDynTopoDab`). See "Per-dab topo chunks".
+  then allocates a fresh one and makes it active. `beginStep(true)` and
+  `getTopoChunk` call it.
+* `sealTopoChunk()` — finalizes and closes the active topo chunk, if there
+  is one. The executor calls it at the end of every dab, with or without
+  dyntopo. See "Per-dab topo chunks".
 * `getTopoChunk()` — returns the active topo chunk, lazily pushing one
   if none is active. The topology callbacks route through this, so any
   logged topology op auto-creates a chunk even outside dyntopo.
@@ -106,7 +109,7 @@ step) and a cursor `curStep_`. Notable members:
   past `curStep_` (so it never discards the current step or pending
   redo); it runs at `endStep` and whenever the cap is set.
 * `endStep()` — finalizes the still-active topo chunk (earlier per-dab
-  chunks were already finalized at deactivation by `pushTopoChunk`),
+  chunks were already finalized at deactivation by `sealTopoChunk`),
   clears the active-chunk pointer, advances the cursor, then trims
   history to the cap.
 * `undo(Mesh*, SpatialTree*)` / `redo(Mesh*, SpatialTree*)` — undo
@@ -125,7 +128,8 @@ A step's container. Owns `Vector<LogChunk*>` and `Delete`s the chunks
 in its destructor. Carries a monotonic `id` (stable across history
 trims), a sticky `hasTopoChunk` flag, and `topo_chunk_` — a cached
 pointer to the *currently-active* topo chunk (the dab being recorded),
-reset to null at `endStep` and re-pointed by each `pushTopoChunk`. The
+reset to null by `sealTopoChunk` and `endStep`, and re-pointed by each
+`pushTopoChunk`. The
 chunk vector is replayed in creation order (reverse for undo).
 
 ### `LogChunk`
@@ -269,22 +273,29 @@ re-own a face before its verts exist. Sealing each dab's chunk at the
 dab boundary captures end-state while that dab's connectivity is still
 the live truth.
 
-The host drives this:
+Sealing also keeps the chunks in the order that undo needs. Undo replays
+chunks newest first, so the chunk with a vert's true pre-step row has to be
+older than any chunk with a mid-step row. A stroke can run dyntopo on some
+of its dabs only, and the dabs between them still move verts and append to
+the element store. If such a dab left its topo chunk open, a later dyntopo
+dab would record moved verts in a chunk that is older than the element
+store, and undo would put the mid-step positions back last. So every dab
+seals its chunk, and the next topology event opens a new one behind the
+element store.
+
+The executor drives this:
 
 ```
 beginStep(hasDyntopo=true)     // pushes dab-0 topo chunk
   applyDynTopoDab(...)         // fires callbacks into the active chunk
-  pushTopoChunk()              // finalize dab-0 chunk, open dab-1 chunk
-  applyDynTopoDab(...)
-  pushTopoChunk()              // finalize dab-1 chunk, open dab-2 chunk
+  sealTopoChunk()              // finalize and close the dab-0 chunk
+  applyDynTopoDab(...)         // the first callback opens a new chunk
+  sealTopoChunk()              // finalize and close the dab-1 chunk
   ...
-endStep()                      // finalize the last still-active chunk
+endStep()                      // finalize a chunk that is still open
 ```
 
-(`SculptPaintOp.applyDab` in the TS sculpt path and `script.cc` /
-`brush_executor.h` on the debug-harness path both follow this; the
-final dab's chunk is finalized by `endStep`, not a trailing
-`pushTopoChunk`.)
+`CommandExecutor::applyDab` and `applyResolvedProgram` both follow this.
 
 On undo, the per-dab chunks replay newest-first; on redo, oldest-first,
 each chunk fully applied before the next, so a face rewired across dabs
@@ -305,7 +316,7 @@ beginStep(hasDyntopo)
   │     ├── brush deform / paint passes (*Pre stage)
   │     │     └── AttrSaver-gated per-element append → LogChunkElems
   │     │         (dyntopo-moved verts are gated OUT by stampUndoGate)
-  │     └── pushTopoChunk()                      → finalize this dab, open next
+  │     └── sealTopoChunk()                      → finalize this dab's chunk
   │
 endStep()
   └── finalize the last topo chunk (Created && Live end_body) → advance cursor → trimHistory
@@ -329,8 +340,11 @@ brushes must additionally:
    (or call them on a mesh wired with that callback set).
 2. Have `meshLog->setActiveMesh(mesh)` set so the topo chunk can
    snapshot attributes by index when create/change/kill fires.
-3. Call `meshLog->pushTopoChunk()` after each dyntopo dab (the host
-   sculpt op / debug harness does this; see "Per-dab topo chunks").
+3. Call `meshLog->sealTopoChunk()` after every dab (`applyDab` does
+   this; see "Per-dab topo chunks").
+4. Fire `onVertChange` before writing a vert's position or attributes.
+   The topo chunk captures the pre-step row on the first callback, so a
+   write that comes before it is lost to undo.
 
 `beginStep` / `endStep` bracket the whole brush stroke (one step per
 stroke).

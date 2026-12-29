@@ -69,13 +69,9 @@ namespace sculptcore::meshlog {
      * unensured builtin attribute column and crashes. Idempotent/cheap when
      * already bound to this mesh. */
     setActiveMesh(m);
-    /* pushTopoChunk() (called unconditionally at the end of every applyDab)
-     * always appends a fresh, still-empty chunk for the NEXT dab to reuse —
-     * so if one is already sitting there as topo_chunk_, it's already
-     * counted in chunks.size() even though this preview dab's topology
-     * writes will land inside that very chunk (getTopoChunk() reuses it
-     * rather than appending a new one). Exclude it from the baseline so
-     * rollback's pop loop below undoes it too. */
+    // beginStep(true) leaves an empty topo chunk open, and this preview dab's topology
+    // lands in it. It is already counted in chunks.size(), so leave it out of the
+    // baseline and the rollback will undo it too
     preview_.chunkBaseline = curEntry().chunks.size() - (curEntry().topo_chunk_ ? 1 : 0);
     preview_.vertIdx.clear();
     preview_.vertRows.clear();

@@ -164,7 +164,7 @@ namespace sculptcore::meshlog {
       return;
     }
     // Only the still-active (last) topo chunk needs finalizing here; earlier
-    // chunks were finalized at deactivation by pushTopoChunk.
+    // chunks were finalized at deactivation by sealTopoChunk.
     if (curEntry().topo_chunk_ && active_mesh_) {
       curEntry().topo_chunk_->finalizeStep(active_mesh_);
     }
@@ -223,17 +223,28 @@ namespace sculptcore::meshlog {
       fprintf(stderr, "Error: getTopoChunk called with no current undo entry\n");
       abort();
     }
+    sealTopoChunk();
+    curEntry().topo_chunk_ = litestl::alloc::New<LogChunkTopo>("LogChunkTopo");
+    curEntry().hasTopoChunk = true;
+    curEntry().chunks.append(curEntry().topo_chunk_);
+    bumpChunkStampGen();
+  }
+
+
+  void MeshLog::sealTopoChunk()
+  {
+    if (curStep_ < 0 || curStep_ >= entries.size() || !curEntry().topo_chunk_) {
+      return;
+    }
     /* Finalize the outgoing chunk NOW (end of its dab), not at endStep: each
        chunk must capture its Created records' end-state while it is still the
        active chunk. Capturing at end-of-step instead would snapshot connectivity
        a LATER dab rewired (referencing verts a later chunk creates), so per-chunk
        redo would re-own a face before its verts exist. */
-    if (curEntry().topo_chunk_ && active_mesh_) {
+    if (active_mesh_) {
       curEntry().topo_chunk_->finalizeStep(active_mesh_);
     }
-    curEntry().topo_chunk_ = litestl::alloc::New<LogChunkTopo>("LogChunkTopo");
-    curEntry().hasTopoChunk = true;
-    curEntry().chunks.append(curEntry().topo_chunk_);
+    curEntry().topo_chunk_ = nullptr;
     bumpChunkStampGen();
   }
 

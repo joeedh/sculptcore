@@ -274,6 +274,11 @@ struct MeshLog {
 
   void pushTopoChunk();
 
+  /** Finalize and close the active topo chunk, if there is one. Call at the end of every
+   * dab, with or without dyntopo. The next topology event opens a new chunk behind the
+   * element stores, which keeps the order that undo needs (see meshlog.md). */
+  void sealTopoChunk();
+
   /** Lazily allocates a topo chunk in the current entry. */
   LogChunkTopo *getTopoChunk();
 

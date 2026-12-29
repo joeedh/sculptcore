@@ -418,6 +418,11 @@ collapseEdge(Mesh &m,
   collapse_debug::capture(m, edge, _cdbg_snap);
 #endif
 
+  // The blend and merged_co below overwrite v_keep, so the log must capture it first
+  if (cb && cb->onVertChange) {
+    cb->onVertChange(v_keep);
+  }
+
   /* Optionally blend the survivor's attributes toward v_kill before the merge
    * (0 = keep v_keep unchanged, 0.5 = midpoint). Reads v_kill, so it must run
    * before v_kill is killed below. Position is overridden by merged_co if set. */
