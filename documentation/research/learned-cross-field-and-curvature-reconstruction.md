@@ -247,6 +247,25 @@ cannot recover the field from it, the pipeline has a bug.
 Hold out whole models for validation. Millions of patches from a few hundred meshes are
 highly correlated, and the number of distinct meshes is likely to be the binding limit.
 
+### Implicit shapes
+
+Shapes built from signed distance fields give a reference field without any artist mesh.
+tools/sdf_field does this with lofted curves, ellipsoids and smooth unions.
+
+- **Label.** The cross comes from the Hessian of the implicit function, projected onto the
+  tangent plane. Its eigenvectors are the principal directions. The function needs a cubic
+  smooth minimum, because the quadratic one makes curvature jump at the edge of each blend.
+- **Simplified label.** Small parts such as warts stay in the mesh but are left out of the
+  function that supplies the label.
+- **Blank areas.** The label gets low confidence on spheres, limb tips and nearly flat
+  regions, because they have no reliable direction.
+- **Openings.** Eye and mouth rims get rings by rule, because artists place loops there
+  whatever the curvature.
+
+Apart from those rings, the label is the curvature field of the clean shape. The shapes
+therefore test recovery from noise, and they cannot show what a network would learn from
+artists' choices that depart from curvature.
+
 ### Subdivision surfaces with displacement
 
 Some sources are a subdivision cage, sometimes with tangent-space displacement.
@@ -368,10 +387,54 @@ A run passes when:
 - the singularities roughly match the artist's in number and position
 - the quad count is near the artist's and the surface deviation is small
 
-tools/remesh_corpus.mjs is the existing batch runner to start from. The artist-field run
-needs new code: constraints.cc already takes `.remesh.f.stroke_dir` as a hard
-constraint, but `remesh_cli` has no option that loads one. Whether that attribute
-survives triage and the other early stages has to be checked.
+tools/remesh_corpus.mjs is the existing batch runner to start from. `remesh_cli
+--guide-field` loads the directions into `.remesh.f.stroke_dir`, which constraints.cc takes
+as a hard constraint. The attribute survives triage and component splitting. It has not
+been checked through the pre-remesh, so the option refuses to combine with it.
+
+### Results on implicit shapes
+
+Measured on 2027-01-01 with tools/sdf_field: a bent limb, a Y-branch, a hand, a head and a
+humanoid, each about 30,000 triangles remeshed to between 1,200 and 5,000 quads. Clean
+meshes use one seed, and damaged ones use three. Damage is vertex noise and sculpted
+strokes, and the heavy level adds warts.
+
+The error is the mean angle between the output quads and the known cross, over the faces
+that have a confident label. Random orientation scores 22.5 degrees. All runs on these
+shapes have the pre-remesh and sharp-edge detection off. The known field is both the
+constraint and the reference, so its column measures what the rest of the pipeline loses.
+
+| Input | Curvature | 40 smoothing sweeps | 160 smoothing sweeps | Known field |
+|---|---|---|---|---|
+| Clean | 5.3 | 4.8 | 6.8 | 4.5 |
+| Light damage | 14.2 | 6.5 | 6.8 | 5.3 |
+| Heavy damage | 20.1 | 7.5 | 6.9 | 5.8 |
+| Heavy, limb only | 21.2 | 4.5 | 2.9 | 3.1 |
+| Heavy, head only | 20.0 | 12.0 | 11.3 | 9.0 |
+
+- Unsmoothed curvature is close to random under heavy damage, with about 1,300
+  singularities per mesh.
+- Forty sweeps of `curvature_smooth_iters` recover about 87% of the gap to the known field.
+  The presets use one or two sweeps. The setting counts mesh edges, so the right number
+  depends on how dense the input is compared with the quads.
+- The remaining gap is largest on the head, where the rings around the openings are not
+  curvature directions. Heavy smoothing also erases small features: 160 sweeps are worse
+  than 40 on the clean hand and head.
+- The ring rule on the head causes folds. Under heavy damage the known field averages 215
+  folds with the rings, 32 with plain curvature directions at the rims and 3 with the rims
+  left blank, and the mean angle is about 9 degrees in all three. The constraints are hard,
+  so the rings have to meet the surrounding flow within a few faces. A predictor would
+  likely need soft constraints weighted by its confidence.
+- The known field still leaves 6.7 degrees on the clean hand and 6.9 on the clean head.
+  That error comes from the stages after the constraints.
+
+On the fox asset at 15,000 quads (pre-remesh on, one run per setting), going from 2 to 40
+sweeps lowers the irregular vertices from 828 to 553. The sack and legs become more regular,
+but folds rise from 73 to 98 and the thin ear loses some of its shape.
+
+A network therefore has to beat smoothed curvature, and noise removal alone leaves it
+little to gain. Its value would have to come from artist choices that curvature does not
+contain, which needs the artist meshes of section 9 to measure.
 
 ## 9. Mesh sources
 

@@ -15,3 +15,4 @@ build/deps-build
 # Generated quad-remesh outputs (keep the dir, drop the runs).
 tests/remesher-results/*
 !tests/remesher-results/.gitkeep
+__pycache__/

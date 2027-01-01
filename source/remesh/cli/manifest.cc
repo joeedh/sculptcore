@@ -77,6 +77,7 @@ bool writeManifest(const char *path,
                    const std::string &inPath,
                    int inVerts,
                    int inFaces,
+                   int guideFaces,
                    const float3 &amin,
                    const float3 &amax,
                    const std::string &preset,
@@ -105,6 +106,7 @@ bool writeManifest(const char *path,
   std::fprintf(f, "    \"path\": \"%s\",\n", jstr(inPath).c_str());
   std::fprintf(f, "    \"verts\": %d,\n", inVerts);
   std::fprintf(f, "    \"faces\": %d,\n", inFaces);
+  std::fprintf(f, "    \"guide_faces\": %d,\n", guideFaces);
   std::fprintf(f, "    \"components\": %d,\n", rin.component_count);
   std::fprintf(f, "    \"holes\": %d,\n", rin.boundary_loop_count);
   std::fprintf(f, "    \"manifold\": %s,\n", jb(rin.manifold));

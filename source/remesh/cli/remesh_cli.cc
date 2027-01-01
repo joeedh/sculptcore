@@ -70,6 +70,39 @@ std::string stem(const std::string &path)
   return fs::path(path).stem().string();
 }
 
+/**
+ * Loads per-face guide directions into `.remesh.f.stroke_dir`, which the cross
+ * field treats as hard constraints. The file holds one `x y z confidence` line
+ * per face of the input OBJ, in face order. Faces below @p minConf get a zero
+ * vector and stay unconstrained. Returns the constrained face count, or -1 when
+ * the file is unreadable or its line count differs from the face count.
+ */
+int loadGuideField(const std::string &path, mesh::Mesh &m, float minConf)
+{
+  std::FILE *fp = std::fopen(path.c_str(), "rb");
+  if (!fp) {
+    return -1;
+  }
+  mesh::BuiltinAttr<float3, ".remesh.f.stroke_dir"> stroke;
+  stroke.ensure(m.f.attrs);
+
+  int used = 0;
+  bool ok = true;
+  float x, y, z, conf;
+  for (int f : m.f) {
+    if (std::fscanf(fp, "%f %f %f %f", &x, &y, &z, &conf) != 4) {
+      ok = false;
+      break;
+    }
+    bool use = conf >= minConf;
+    stroke[f] = use ? float3(x, y, z) : float3(0.0f, 0.0f, 0.0f);
+    used += use;
+  }
+  ok = ok && std::fscanf(fp, "%f", &x) == EOF;
+  std::fclose(fp);
+  return ok ? used : -1;
+}
+
 // Manual min/max AABB — mesh::calcAABB seeds max to FLT_MIN and mis-handles
 // all-negative meshes, so compute it explicitly here.
 void inputAABB(mesh::Mesh &m, float3 &bmin, float3 &bmax)
@@ -109,6 +142,11 @@ void usage()
       "                          nor --target is given)\n"
       "  --target <float>        explicit quad edge length; overrides\n"
       "                          --target-quads (default 0 = derive from count)\n"
+      "  --guide-field <path>    per-face directions pinned as hard constraints, one\n"
+      "                          'x y z confidence' line per input face; cannot be\n"
+      "                          combined with --pre-remesh or --fast-decimate\n"
+      "  --guide-min-conf <f>    ignore guide directions below this confidence\n"
+      "                          (default 0.35)\n"
       "  --curvature <0|1>       align field to curvature (default 1)\n"
       "  --sharp <0|1>           pin field to sharp edges/boundaries (default 1)\n"
       "  --sharp-angle <float>   sharp dihedral threshold, radians (default 0.785)\n"
@@ -208,6 +246,8 @@ int main(int argc, char **argv)
 
   std::string input, outdir = REMESH_CLI_RESULTS_DIR, name;
   remesh::RemeshParams params;
+  std::string guidePath;
+  float guideMinConf = 0.35f;
   bool sizing_given = false; // --target or --target-quads on the command line
 
   // Presets pre-fill the knob vector, so apply them before the flag loop —
@@ -243,6 +283,10 @@ int main(int argc, char **argv)
       outdir = next("--outdir");
     else if (a == "--name")
       name = next("--name");
+    else if (a == "--guide-field")
+      guidePath = next("--guide-field");
+    else if (a == "--guide-min-conf")
+      guideMinConf = float(std::atof(next("--guide-min-conf")));
     else if (a == "--target") {
       params.target_edge_length = float(std::atof(next("--target")));
       sizing_given = true;
@@ -411,6 +455,23 @@ int main(int argc, char **argv)
     std::printf("ERROR could not open input %s\n", inPath.c_str());
     return 1;
   }
+  int guideFaces = 0;
+  if (!guidePath.empty()) {
+    // Both passes rebuild the faces, and neither is known to carry the guide.
+    if (params.pre_remesh || params.fast_decimate) {
+      std::printf("ERROR --guide-field needs --pre-remesh 0 and --fast-decimate 0\n");
+      litestl::alloc::Delete<mesh::Mesh>(in);
+      return 2;
+    }
+    guideFaces = loadGuideField(guidePath, *in, guideMinConf);
+    if (guideFaces < 0) {
+      std::printf("ERROR could not read guide field %s (needs one line per face)\n",
+                  guidePath.c_str());
+      litestl::alloc::Delete<mesh::Mesh>(in);
+      return 1;
+    }
+  }
+
   int inVerts = in->v.count, inFaces = in->f.count;
   float3 amin, amax;
   inputAABB(*in, amin, amax);
@@ -448,6 +509,7 @@ int main(int argc, char **argv)
                       inPath,
                       inVerts,
                       inFaces,
+                      guideFaces,
                       amin,
                       amax,
                       preset,
@@ -490,6 +552,7 @@ int main(int argc, char **argv)
                     inPath,
                     inVerts,
                     inFaces,
+                    guideFaces,
                     amin,
                     amax,
                     preset,

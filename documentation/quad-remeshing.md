@@ -385,6 +385,11 @@ remesh_cli --input <obj> [options]
   --outdir <dir>          output dir (default: tests/remesher-results)
   --name <base>           output basename (default: input stem)
   --target <float>        target quad edge length (default 0.1)
+  --guide-field <path>    per-face directions pinned as hard constraints, one
+                          'x y z confidence' line per input face; cannot be
+                          combined with --pre-remesh or --fast-decimate
+  --guide-min-conf <f>    ignore guide directions below this confidence
+                          (default 0.35)
   --curvature <0|1>       align field to curvature (default 1)
   --sharp <0|1>           pin field to sharp edges/boundaries (default 1)
   --sharp-angle <float>   sharp dihedral threshold, radians (default 0.785)
@@ -475,6 +480,21 @@ comparing numbers across runs.
 
 The input AABB is computed with an explicit min/max loop, **not** `mesh::calcAABB`
 (which seeds max to `FLT_MIN` and mis-handles all-negative meshes).
+
+### Implicit test shapes (`tools/sdf_field`)
+
+Python scripts (numpy only) that generate shapes with a known cross field and measure how
+well the output follows it. Background and results are in
+[`research/learned-cross-field-and-curvature-reconstruction.md`](research/learned-cross-field-and-curvature-reconstruction.md)
+§8.
+
+```
+python3 tools/sdf_field/generate.py <meshdir> --shapes hand --damage heavy --seed 1
+python3 tools/sdf_field/compare.py <meshdir> <outdir>   # writes compare.csv
+python3 tools/sdf_field/test_sdf_field.py               # generator and --guide-field tests
+```
+
+`generate.py` writes an OBJ and a `.field` file for `remesh_cli --guide-field`.
 
 ### Corpus batch runner (`tools/remesh_corpus.mjs`)
 
