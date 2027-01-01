@@ -135,8 +135,7 @@ cones, so their counts are equal in every pair.
 | rockerarm | 18166 | 19037 | 4 | 0 |
 
 The implicit shapes from tools/sdf_field (five shapes, clean and heavy damage, seed 1, 10
-sweeps, fixed edge length) go from 197 folds in total to 32. No
-shape gets more folds.
+sweeps, fixed edge length) go from 197 folds in total to 32. No shape gets more folds.
 
 - **Quad count.** Most runs exceed their target with even sizes, and fitting usually adds
   more: up to 23% on these models and 39% on the implicit shapes. The targets are 23,400 for
@@ -145,7 +144,8 @@ shape gets more folds.
 - **Detail.** Ace's head has 2,342, 2,385 and 2,108 quads with even sizes at 0, 10 and 40
   sweeps. Fitted sizes give it 3,069, 2,603 and 2,670. The artist used 6,384.
 - **Detail weight.** At 10 sweeps, 0.0005 leaves 1,715 quads on the head and 0.01 leaves 37
-  folds on Ace and 137 on the dragon. 0.002 keeps the head without adding folds on Ace.
+  folds on Ace and 137 on the dragon. 0.002 keeps the head without adding folds on Ace, but
+  it costs folds on the dragon: 110, against 49 at 0.0005.
 - **Wide clamps (0.1 to 32).** Without the pre-remesh they leave 6 to 34 folds on the
   sculpts. With it they usually hurt, and the fox reaches 328 to 680 folds, because the
   pre-remesh reads the same limits. Applying them to the fitted sizes alone lowers folds in
