@@ -79,7 +79,10 @@ Each cell is the range over the nine arms. DFS is the production arm.
 - Hypothesis, not tested: seamless folds come from the field and mesh (curl, pole pairs,
   triangle quality), since they are cut-invariant. A per-fold measurement at
   `--quant-stop 1` against field curl, 1-ring triangle quality and distance to the
-  nearest pole would test it.
+  nearest pole would test it. Measurements on 2027-01-01 support the curl part: fitting the
+  quad size to the field removed 56 to 94% of these folds. See § *Results on sculpts with an
+  artist retopology* in
+  documentation/research/learned-cross-field-and-curvature-reconstruction.md.
 
 ## Reproduce
 

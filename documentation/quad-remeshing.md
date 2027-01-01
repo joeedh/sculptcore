@@ -390,6 +390,8 @@ remesh_cli --input <obj> [options]
                           combined with --pre-remesh or --fast-decimate
   --guide-min-conf <f>    ignore guide directions below this confidence
                           (default 0.35)
+  --guide-density <path>  sizing field, one positive number per input vertex;
+                          turns --density on, same limits as --guide-field
   --curvature <0|1>       align field to curvature (default 1)
   --sharp <0|1>           pin field to sharp edges/boundaries (default 1)
   --sharp-angle <float>   sharp dihedral threshold, radians (default 0.785)
@@ -495,6 +497,7 @@ python3 tools/sdf_field/test_sdf_field.py               # generator and --guide-
 ```
 
 `generate.py` writes an OBJ and a `.field` file for `remesh_cli --guide-field`.
+`fit_size.py` turns such a field into the quad sizes that fit it, for `--guide-density`.
 
 ### Corpus batch runner (`tools/remesh_corpus.mjs`)
 

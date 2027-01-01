@@ -412,8 +412,9 @@ constraint and the reference, so its column measures what the rest of the pipeli
 | Heavy, limb only | 21.2 | 4.5 | 2.9 | 3.1 |
 | Heavy, head only | 20.0 | 12.0 | 11.3 | 9.0 |
 
-- Unsmoothed curvature is close to random under heavy damage, with about 1,300
-  singularities per mesh.
+- Unsmoothed curvature is close to random under heavy damage. It leaves about 260
+  singularities per mesh after the pair cancellation, against 58 with 40 sweeps and 34 with
+  the known field.
 - Forty sweeps of `curvature_smooth_iters` recover about 87% of the gap to the known field.
   The presets use one or two sweeps. The setting counts mesh edges, so the right number
   depends on how dense the input is compared with the quads.
@@ -429,12 +430,73 @@ constraint and the reference, so its column measures what the rest of the pipeli
   That error comes from the stages after the constraints.
 
 On the fox asset at 15,000 quads (pre-remesh on, one run per setting), going from 2 to 40
-sweeps lowers the irregular vertices from 828 to 553. The sack and legs become more regular,
-but folds rise from 73 to 98 and the thin ear loses some of its shape.
+sweeps lowers the singularities from 436 to 317 and the irregular vertices from 828 to 553.
+The sack and legs become more regular, but folds rise from 73 to 98 and the thin ear loses
+some of its shape.
 
-A network therefore has to beat smoothed curvature, and noise removal alone leaves it
-little to gain. Its value would have to come from artist choices that curvature does not
-contain, which needs the artist meshes of section 9 to measure.
+These shapes test noise recovery only. They contain no artist choices, which the next
+section measures.
+
+### Results on sculpts with an artist retopology
+
+Measured on 2027-01-01 with two sculpts from the quadmesh-test-models repository, Ace and
+DragonPrincess. Each sculpt was decimated to 120,000 triangles and remeshed at the artist's
+quad count, one run per setting. The angle compares each output quad with the nearest artist
+quad, and random orientation scores 22.5 degrees. Singularities are counted after the pair
+cancellation.
+
+With the pre-remesh on, smoothing removes singularities and adds folds:
+
+| Sweeps | Ace singularities | Ace folds | Ace angle | Dragon singularities | Dragon folds | Dragon angle |
+|---|---|---|---|---|---|---|
+| 0 | 1008 | 103 | 21.9 | 488 | 42 | 16.3 |
+| 2 | 657 | 170 | 17.5 | 329 | 112 | 10.9 |
+| 10 | 448 | 184 | 18.3 | 279 | 123 | 11.2 |
+| 40 | 297 | 242 | 13.3 | 218 | 152 | 10.9 |
+
+The artists' own directions, imposed as constraints, leave 211 and 175 singularities but
+still 172 and 122 folds. Better directions alone therefore do not remove the folds.
+
+The folds come from asking for even quad sizes. A field that turns across the surface can
+only be followed by quads that change size. tools/sdf_field/fit_size.py solves for the size
+that fits a field best, and `--guide-density` passes it to the remesher. The runs below have
+the pre-remesh off and keep the field unchanged:
+
+| Field | Ace folds, even | Ace folds, fitted | Dragon folds, even | Dragon folds, fitted |
+|---|---|---|---|---|
+| Curvature, 0 sweeps | 152 | 25 | 261 | 28 |
+| Curvature, 10 sweeps | 473 | 12 | 381 | 139 |
+| Curvature, 40 sweeps | 291 | 113 | 361 | 210 |
+| Artist directions | 172 | 4 | 122 | 6 |
+
+- Folds in the seamless map, before any rounding, drop in every pair. The smallest drop is
+  from 342 to 151 and the largest from 186 to 13.
+- Most fitted runs returned more quads than the even ones. Lowering the target so that the
+  artist runs return fewer quads than the even runs still gives 5 and 11 folds.
+- Seven of the eight fitted runs finished faster than their even counterparts. The dragon at
+  10 sweeps took 92 seconds against 86.
+- The existing `auto_density`, which sizes quads by curvature, does not have this effect. It
+  gives 282 folds on Ace and 392 on the dragon at 10 sweeps.
+- The fitted size ignores where detail is needed. With the 10-sweep field, Ace's head falls
+  from 2,385 quads to 780 and the face is lost. The artist used 6,384.
+- With the artist's directions on Ace, the fitted size recovers the dense eyes, nose and
+  mouth without being told about them. It correlates at 0.88 with the artist's quad size,
+  against 0.46 or less for the curvature fields. On the dragon the correlation is only 0.18.
+- The curvature fields were read out of the remesher with a temporary patch, so those rows
+  cannot be reproduced with the committed tools. The artist rows can.
+
+Three conclusions follow:
+
+- Fitting the size to the field is the cheapest fix for folds. It is one sparse solve, and a
+  simpler form of item F1 in documentation/plans/quad-remeshing-next-steps-2026-12-08-0358.md.
+- The fit needs a second term that keeps quads small where the surface has detail. Where the
+  two disagree, the directions have to give way.
+- A learned field has more to offer than noise removal. Good directions lower the
+  singularities, match the artist's flow (5 degrees on Ace against 12 to 17 for curvature) and,
+  on one of the two models, imply the artist's density as well.
+
+Two models, decimated inputs and one run each make this an early result. The artist's
+directions are also the best case, since a network would only approximate them.
 
 ## 9. Mesh sources
 

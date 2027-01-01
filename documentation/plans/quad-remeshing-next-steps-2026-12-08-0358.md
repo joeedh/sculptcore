@@ -360,6 +360,10 @@ rounding.
    - Cost: large.
    - It worked if A6's fold count on fox and anime-girl drops well below M4's
      with the same cones.
+   - A one-size-per-vertex version, tested on 2027-01-01 with
+     tools/sdf_field/fit_size.py, cut final folds by 42 to 98% on two sculpts. It
+     coarsens the face unless the directions are good. Numbers are in
+     documentation/research/learned-cross-field-and-curvature-reconstruction.md § 8.
 2. **Penner-coordinate seamless map** (Capouellez and Zorin 2024). This is the
    fallback when F1 cannot produce a valid map.
    - It takes only cones and holonomy from the field and solves for a metric, so

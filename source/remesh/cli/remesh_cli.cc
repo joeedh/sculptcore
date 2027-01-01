@@ -103,6 +103,35 @@ int loadGuideField(const std::string &path, mesh::Mesh &m, float minConf)
   return ok ? used : -1;
 }
 
+/**
+ * Loads a painted sizing field into `.remesh.v.density`: one positive number
+ * per input vertex, in vertex order. Quad edges scale as 1/sqrt(density).
+ * Returns false when the file is unreadable, holds a non-positive value, or its
+ * line count differs from the vertex count.
+ */
+bool loadGuideDensity(const std::string &path, mesh::Mesh &m)
+{
+  std::FILE *fp = std::fopen(path.c_str(), "rb");
+  if (!fp) {
+    return false;
+  }
+  mesh::BuiltinAttr<float, ".remesh.v.density"> density;
+  density.ensure(m.v.attrs);
+
+  bool ok = true;
+  float d;
+  for (int v : m.v) {
+    if (std::fscanf(fp, "%f", &d) != 1 || !(d > 0.0f)) {
+      ok = false;
+      break;
+    }
+    density[v] = d;
+  }
+  ok = ok && std::fscanf(fp, "%f", &d) == EOF;
+  std::fclose(fp);
+  return ok;
+}
+
 // Manual min/max AABB — mesh::calcAABB seeds max to FLT_MIN and mis-handles
 // all-negative meshes, so compute it explicitly here.
 void inputAABB(mesh::Mesh &m, float3 &bmin, float3 &bmax)
@@ -147,6 +176,8 @@ void usage()
       "                          combined with --pre-remesh or --fast-decimate\n"
       "  --guide-min-conf <f>    ignore guide directions below this confidence\n"
       "                          (default 0.35)\n"
+      "  --guide-density <path>  sizing field, one positive number per input vertex;\n"
+      "                          turns --density on, same limits as --guide-field\n"
       "  --curvature <0|1>       align field to curvature (default 1)\n"
       "  --sharp <0|1>           pin field to sharp edges/boundaries (default 1)\n"
       "  --sharp-angle <float>   sharp dihedral threshold, radians (default 0.785)\n"
@@ -246,7 +277,7 @@ int main(int argc, char **argv)
 
   std::string input, outdir = REMESH_CLI_RESULTS_DIR, name;
   remesh::RemeshParams params;
-  std::string guidePath;
+  std::string guidePath, guideDensityPath;
   float guideMinConf = 0.35f;
   bool sizing_given = false; // --target or --target-quads on the command line
 
@@ -285,6 +316,8 @@ int main(int argc, char **argv)
       name = next("--name");
     else if (a == "--guide-field")
       guidePath = next("--guide-field");
+    else if (a == "--guide-density")
+      guideDensityPath = next("--guide-density");
     else if (a == "--guide-min-conf")
       guideMinConf = float(std::atof(next("--guide-min-conf")));
     else if (a == "--target") {
@@ -456,13 +489,25 @@ int main(int argc, char **argv)
     return 1;
   }
   int guideFaces = 0;
-  if (!guidePath.empty()) {
-    // Both passes rebuild the faces, and neither is known to carry the guide.
-    if (params.pre_remesh || params.fast_decimate) {
-      std::printf("ERROR --guide-field needs --pre-remesh 0 and --fast-decimate 0\n");
+  // Both passes rebuild the mesh, and neither is known to carry the guides.
+  if ((!guidePath.empty() || !guideDensityPath.empty()) &&
+      (params.pre_remesh || params.fast_decimate)) {
+    std::printf("ERROR --guide-field and --guide-density need --pre-remesh 0 and "
+                "--fast-decimate 0\n");
+    litestl::alloc::Delete<mesh::Mesh>(in);
+    return 2;
+  }
+  if (!guideDensityPath.empty()) {
+    if (!loadGuideDensity(guideDensityPath, *in)) {
+      std::printf("ERROR could not read guide density %s (needs one positive number "
+                  "per vertex)\n",
+                  guideDensityPath.c_str());
       litestl::alloc::Delete<mesh::Mesh>(in);
-      return 2;
+      return 1;
     }
+    params.use_density = true;
+  }
+  if (!guidePath.empty()) {
     guideFaces = loadGuideField(guidePath, *in, guideMinConf);
     if (guideFaces < 0) {
       std::printf("ERROR could not read guide field %s (needs one line per face)\n",

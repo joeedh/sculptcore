@@ -9,6 +9,7 @@ import unittest
 
 import numpy as np
 
+from fit_size import fit_log_size
 from meshgen import add_warts, face_normals, mesh_shape, topology
 from sdf import SHAPES, Ellipsoid, Loft, RoundBox, Shape, normalize
 
@@ -86,12 +87,28 @@ class Meshes(unittest.TestCase):
             self.assertGreater(dots.min(), 0)
 
 
+class FitSize(unittest.TestCase):
+    def test_radial_field_gives_size_proportional_to_radius(self):
+        rings, steps = 24, 96
+        r, a = np.meshgrid(np.geomspace(1, 4, rings), np.arange(steps) * 2 * np.pi / steps, indexing="ij")
+        v = np.stack([r * np.cos(a), r * np.sin(a), 0 * r], axis=-1).reshape(-1, 3)
+        i, j = (x.ravel() for x in np.meshgrid(np.arange(rings - 1), np.arange(steps), indexing="ij"))
+        p, q = i * steps + j, i * steps + (j + 1) % steps
+        t = np.vstack([np.c_[p, p + steps, q + steps], np.c_[p, q + steps, q]])
+        dirs = normalize(v[t].mean(axis=1))
+        dirs[::2] = np.cross([0, 0, 1], dirs[::2])  # a quarter turn is the same cross
+        size = fit_log_size(v, t, dirs, np.ones(len(t), bool))
+        slope, offset = np.polyfit(np.log(r.ravel()), size, 1)
+        self.assertAlmostEqual(slope, 1, delta=0.05)  # see the bias noted in fit_size.py
+        np.testing.assert_allclose(size, slope * np.log(r.ravel()) + offset, atol=0.01)
+
+
 CLI = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../build/native/source/remesh/cli/remesh_cli")
 
 
 @unittest.skipUnless(os.path.exists(CLI), "remesh_cli is not built")
 class GuideFile(unittest.TestCase):
-    def remesh(self, field_lines, *extra):
+    def remesh(self, field_lines, *extra, density_lines=()):
         """Remeshes an 8 by 8 grid with the given field and returns (exit code, manifest)."""
         with tempfile.TemporaryDirectory() as tmp:
             with open(tmp + "/in.obj", "w") as f:
@@ -102,7 +119,11 @@ class GuideFile(unittest.TestCase):
                     f.write(f"f {a} {a + 1} {a + 10} {a + 9}\n")
             with open(tmp + "/in.field", "w") as f:
                 f.writelines(field_lines)
+            with open(tmp + "/in.density", "w") as f:
+                f.writelines(density_lines)
             args = [CLI, "--input", tmp + "/in.obj", "--outdir", tmp, "--target", "1", "--guide-field", tmp + "/in.field"]
+            if density_lines:
+                args += ["--guide-density", tmp + "/in.density"]
             code = subprocess.run(args + list(extra), capture_output=True).returncode
             found = glob.glob(tmp + "/in_*.json")
             if not found:
@@ -119,6 +140,15 @@ class GuideFile(unittest.TestCase):
         for count in (63, 65):
             self.assertEqual(self.remesh(["1 0 0 1\n"] * count)[0], 1)
         self.assertEqual(self.remesh(["1 0 0 1\n"] * 64, "--pre-remesh", "1")[0], 2)
+
+    def test_density_scales_the_quad_count(self):
+        field = ["1 0 0 1\n"] * 64
+        none, one, four = (self.remesh(field, density_lines=d)[1]["output"]["quads"]
+                           for d in ((), ["1\n"] * 81, ["4\n"] * 81))
+        self.assertEqual(none, one)
+        self.assertGreater(four, 3.5 * one)  # the edges halve, and the rim rows are not extracted
+        for bad in (["1\n"] * 80, ["1\n"] * 82, ["1\n"] * 80 + ["0\n"]):
+            self.assertEqual(self.remesh(field, density_lines=bad)[0], 1)
 
 
 if __name__ == "__main__":
