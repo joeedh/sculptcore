@@ -229,7 +229,7 @@ void usage()
       "  --density-max <f>        density clamp ceiling (default 4)\n"
       "  --fit-density <0|1>      fit the quad sizes to the cross field (default 0)\n"
       "  --fit-density-detail <f> pull of the fitted sizes toward the detail size "
-      "(default 0.001)\n"
+      "(default 0.002)\n"
       "  --density-gradation <f>  bound size growth rate; 0=off (default 0.5)\n"
       "  --density-gradation-iters <int>  limiter sweep cap (default 10)\n"
       "  --pre-remesh <0|1>       field-aligned input pre-remesh (default 0)\n"

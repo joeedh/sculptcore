@@ -490,7 +490,8 @@ Three conclusions follow:
 - Fitting the size to the field is the cheapest fix for folds. It is one sparse solve, and a
   simpler form of item F1 in documentation/plans/quad-remeshing-next-steps-2026-12-08-0358.md.
 - The fit needs a second term that keeps quads small where the surface has detail. Where the
-  two disagree, the directions have to give way.
+  two disagree, the directions have to give way. `remesh_cli --fit-density 1` now does both
+  inside the remesher, as described in documentation/plans/quad-remesh-field-fitted-size.md.
 - A learned field has more to offer than noise removal. Good directions lower the
   singularities, match the artist's flow (5 degrees on Ace against 12 to 17 for curvature) and,
   on one of the two models, imply the artist's density as well.

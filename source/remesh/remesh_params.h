@@ -176,7 +176,7 @@ struct RemeshParams {
   bool fit_density = false;
   /* Strength of the pull toward the detail size. Larger keeps more quads on detailed areas
    * and leaves more folds. */
-  float fit_density_detail = 1e-3f;
+  float fit_density_detail = 2e-3f;
 
   /* Tier 3b: bound the spatial growth rate of the size field (Alauzet) so quad
    * size never shears across a steep density step. Max world-space size growth

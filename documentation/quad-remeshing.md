@@ -163,7 +163,7 @@ Density / sizing (Tier 3):
 | `auto_density`        | `false` | Tier 3a: generate that map from the (smoothed) curvature; implies density consumption |
 | `density_min` / `density_max` | `0.25` / `4.0` | Tier 3a: clamp on the generated density (size range / feature floor) |
 | `fit_density`         | `false` | replace the map with the quad sizes the cross field needs, so M4 folds less where the field turns; implies density consumption. Stays near the painted map with `use_density`, and otherwise near the curvature sizes. `density_min` / `density_max` clamp the result around a mean of 1 |
-| `fit_density_detail`  | `0.001` | pull toward those sizes; larger keeps more quads on detailed areas and leaves more folds |
+| `fit_density_detail`  | `0.002` | pull toward those sizes; larger keeps more quads on detailed areas and leaves more folds |
 | `density_gradation`   | `0.5` | Tier 3b: Alauzet bound on size-field growth rate; `0` = off |
 | `density_gradation_iters` | `10` | Tier 3b: limiter relaxation sweep cap |
 
@@ -401,7 +401,7 @@ remesh_cli --input <obj> [options]
   --sharp-angle <float>   sharp dihedral threshold, radians (default 0.785)
   --density <0|1>         use per-vertex density map (default 0)
   --fit-density <0|1>     fit the quad sizes to the cross field (default 0)
-  --fit-density-detail <f>  pull toward the detail size (default 0.001)
+  --fit-density-detail <f>  pull toward the detail size (default 0.002)
   --inj-iters <int>       M5 injectivity stiffening rounds (default -1)
   --seam-relax-iters <int>  M5 Tier-1b seam relaxation rounds (default -1)
   --local-untangle-iters <int>  M5 Tier-3 local untangle steps (default -1)

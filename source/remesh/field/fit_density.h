@@ -10,7 +10,7 @@ struct DensityFitParams {
   /* Mean quad edge length. Makes the detail weight independent of scale. */
   float edge_length = 0.1f;
   /* Strength of the pull toward the sizes already in .remesh.v.density. */
-  float detail_weight = 1e-3f;
+  float detail_weight = 2e-3f;
   /* Clamp on the written density, whose area-weighted mean is 1 before clamping. */
   float density_min = 0.25f;
   float density_max = 4.0f;

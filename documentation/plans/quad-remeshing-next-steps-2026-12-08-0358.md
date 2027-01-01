@@ -364,6 +364,9 @@ rounding.
      tools/sdf_field/fit_size.py, cut final folds by 42 to 98% on two sculpts. It
      coarsens the face unless the directions are good. Numbers are in
      documentation/research/learned-cross-field-and-curvature-reconstruction.md § 8.
+     The remesher now has it as `fit_density`, with a term that protects detail. Folds fall
+     from 331 to 183 on anime-girl and by 12 to 57% on the fox, so this item stays open. See
+     documentation/plans/quad-remesh-field-fitted-size.md.
 2. **Penner-coordinate seamless map** (Capouellez and Zorin 2024). This is the
    fallback when F1 cannot produce a valid map.
    - It takes only cones and holonomy from the field and solves for a metric, so
