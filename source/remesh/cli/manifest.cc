@@ -158,6 +158,8 @@ bool writeManifest(const char *path,
   std::fprintf(f, "    \"auto_density\": %s,\n", jb(p.auto_density));
   std::fprintf(f, "    \"density_min\": %.9g,\n", p.density_min);
   std::fprintf(f, "    \"density_max\": %.9g,\n", p.density_max);
+  std::fprintf(f, "    \"fit_density\": %s,\n", jb(p.fit_density));
+  std::fprintf(f, "    \"fit_density_detail\": %.9g,\n", p.fit_density_detail);
   std::fprintf(f, "    \"density_gradation\": %.9g,\n", p.density_gradation);
   std::fprintf(f, "    \"density_gradation_iters\": %d,\n", p.density_gradation_iters);
   std::fprintf(f, "    \"pre_remesh\": %s,\n", jb(p.pre_remesh));
@@ -246,6 +248,9 @@ bool writeManifest(const char *path,
   std::fprintf(f, "    \"cancel_reverted_rounds\": %d,\n", rep.cancel_reverted_rounds);
   std::fprintf(
       f, "    \"cancel_singularities_after\": %d,\n", rep.cancel_singularities_after);
+  std::fprintf(f, "    \"density_fit_solved\": %s,\n", jb(rep.density_fit_solved));
+  std::fprintf(f, "    \"density_fit_clamped\": %.9g,\n", rep.density_fit_clamped);
+  std::fprintf(f, "    \"density_fit_turn_error\": %.9g,\n", rep.density_fit_turn_error);
   std::fprintf(f, "    \"parametrization_folds\": %d,\n", rep.parametrization_folds);
   std::fprintf(f, "    \"min_jacobian\": %.9g,\n", rep.min_jacobian);
   std::fprintf(f, "    \"quantize_feasible\": %s,\n", jb(rep.quantize_feasible));

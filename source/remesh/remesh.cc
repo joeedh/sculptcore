@@ -14,6 +14,7 @@
 #include "remesh/extract/reproject.h"
 #include "remesh/field/cross_field.h"
 #include "remesh/field/density.h"
+#include "remesh/field/fit_density.h"
 #include "remesh/field/singularity_adjust.h"
 #include "remesh/quantize/quantize_ilp.h"
 
@@ -328,8 +329,46 @@ static mesh::Mesh *quadRemeshAttempt(mesh::Mesh &input,
   // 3a auto-density generates .remesh.v.density from the smoothed curvature; 3b
   // bounds its gradient. Both default off (no field / no limiting). auto_density
   // implies density consumption (ORed into qp.use_density below).
-  const bool consume_density = params.use_density || params.auto_density;
-  if (params.auto_density) {
+  const bool consume_density =
+      params.use_density || params.auto_density || params.fit_density;
+  // Quads to produce; 0 keeps the requested edge length.
+  double plan_quads = count_mode ? double(params.target_quad_count) : 0.0;
+  if (params.fit_density) {
+    const bool painted =
+        params.use_density &&
+        work->v.attrs.has(mesh::AttrType::FLOAT, util::string(".remesh.v.density")) &&
+        !(params.pre_remesh && params.pre_remesh_density);
+    if (!count_mode) {
+      // A fixed edge length is the mean quad edge, before any painted density.
+      float root = countDerivedLength(*work, 1.0, painted) / L_quad;
+      plan_quads = double(root) * double(root);
+    }
+    DensityFitParams fp;
+    fp.edge_length = countDerivedLength(*work, plan_quads, false);
+    fp.detail_weight = params.fit_density_detail;
+    fp.density_min = params.density_min;
+    fp.density_max = params.density_max;
+    if (!painted) {
+      DensityParams dpa;
+      dpa.target_edge_length = fp.edge_length;
+      dpa.density_min = params.density_min;
+      dpa.density_max = params.density_max;
+      dpa.curvature_smooth_iters = params.curvature_smooth_iters;
+      dpa.curvature_smooth_lambda = params.curvature_smooth_lambda;
+      generateAutoDensity(*work, dpa);
+    }
+    DensityFitStats fs;
+    fitDensityToField(*work, fp, &fs);
+    if (report) {
+      report->density_fit_solved = fs.solved;
+      report->density_fit_clamped = fs.clamped_area;
+      report->density_fit_turn_error = fs.turn_error;
+    }
+    float L_new = countDerivedLength(*work, plan_quads, true);
+    if (L_new > 0.0f) {
+      L_quad = L_new;
+    }
+  } else if (params.auto_density) {
     DensityParams dpa;
     dpa.target_edge_length = L_quad;
     dpa.density_min = params.density_min;
@@ -371,8 +410,8 @@ static mesh::Mesh *quadRemeshAttempt(mesh::Mesh &input,
                           params.density_max);
     // The limiter only ever raises density — recompute L once so the count
     // target still holds under the gradation-widened field.
-    if (count_mode && consume_density) {
-      float L_new = countDerivedLength(*work, params.target_quad_count, true);
+    if (plan_quads > 0.0 && consume_density) {
+      float L_new = countDerivedLength(*work, plan_quads, true);
       if (L_new > 0.0f) {
         L_quad = L_new;
       }
@@ -614,7 +653,7 @@ const char *escalateParams(RemeshParams &cur,
     used.density_gradation = true;
     cur.density_gradation =
         cur.density_gradation > 0.0f ? 0.6f * cur.density_gradation : 0.3f;
-    cur.auto_density = true;
+    cur.auto_density = cur.auto_density || !cur.fit_density;
     return "density_gradation";
   }
   if (noisy_folds && !used.pre_remesh) {

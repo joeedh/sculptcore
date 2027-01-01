@@ -80,9 +80,9 @@ void decimateForSolve(Mesh &m, float L, uint32_t seed)
  * quad size as 1/sqrt(d), so N = integral(d dA) / L^2). Face fan areas are
  * weighted by the mean corner density when @p use_density and the layer
  * exists; d = 1 otherwise. Returns 0 on degenerate input. */
-float countDerivedLength(Mesh &m, int target_quads, bool use_density)
+float countDerivedLength(Mesh &m, double target_quads, bool use_density)
 {
-  if (target_quads <= 0) {
+  if (target_quads <= 0.0) {
     return 0.0f;
   }
   bool weight = use_density &&
@@ -124,7 +124,7 @@ float countDerivedLength(Mesh &m, int target_quads, bool use_density)
   if (A <= 0.0) {
     return 0.0f;
   }
-  return float(std::sqrt(A / double(target_quads)));
+  return float(std::sqrt(A / target_quads));
 }
 
 } // namespace detail

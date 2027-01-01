@@ -53,6 +53,8 @@ export interface RemeshParams {
   auto_density: boolean
   density_min: float
   density_max: float
+  fit_density: boolean
+  fit_density_detail: float
   density_gradation: float
   density_gradation_iters: int32
   pre_remesh: boolean

@@ -58,6 +58,8 @@ litestl::binding::types::Struct<RemeshParams> *RemeshParams::defineBindings()
   BIND_STRUCT_MEMBER(st, auto_density);
   BIND_STRUCT_MEMBER(st, density_min);
   BIND_STRUCT_MEMBER(st, density_max);
+  BIND_STRUCT_MEMBER(st, fit_density);
+  BIND_STRUCT_MEMBER(st, fit_density_detail);
   BIND_STRUCT_MEMBER(st, density_gradation);
   BIND_STRUCT_MEMBER(st, density_gradation_iters);
   BIND_STRUCT_MEMBER(st, pre_remesh);

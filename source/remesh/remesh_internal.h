@@ -47,7 +47,7 @@ void decimateForSolve(mesh::Mesh &m, float L, uint32_t seed);
 
 /** Returns the edge length that yields about @p target_quads faces over @p m.
  * Defined in remesh_sizing.cc. */
-float countDerivedLength(mesh::Mesh &m, int target_quads, bool use_density);
+float countDerivedLength(mesh::Mesh &m, double target_quads, bool use_density);
 
 /** Returns true when retry attempt @p a should replace @p b as the winner.
  * Compares lexicographically: success, then a feasible quantization, then fewer

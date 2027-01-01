@@ -5,8 +5,8 @@ size. The log of the size has the gradient of the field's angle, rotated by a qu
 turn. This solves for that size by least squares, and the residual is the part of the
 field that one size per vertex cannot satisfy.
 
-The size change comes out about 4% too small on a triangulated annulus, where the exact
-answer is known. Refining that mesh does not remove the error.
+`remesh_cli --fit-density 1` solves the same system for the field it computed itself, and
+also pulls the sizes toward the surface detail. Use this script for a field from a file.
 
     python3 tools/sdf_field/fit_size.py mesh.obj mesh.field mesh.density
 """
@@ -37,26 +37,42 @@ def fit_log_size(verts, tris, dirs, known):
     i, j = i[half[i, 0] == half[j, 1]], j[half[i, 0] == half[j, 1]]
     f, g, a, b = face[i], face[j], half[i, 0], half[i, 1]
     edge = verts[b] - verts[a]
-    length = np.maximum(np.linalg.norm(edge, axis=1), 1e-30)
-    edge /= length[:, None]
+    edge /= np.maximum(np.linalg.norm(edge, axis=1), 1e-30)[:, None]
+    side = [np.cross(normals[t], edge) for t in (f, g)]
 
-    def angle(t):
+    def angle(t, s):
         """Direction angle measured from the shared edge, so both faces use one frame."""
-        side = np.cross(normals[t], edge)
-        return np.arctan2((dirs[t] * side).sum(axis=1), (dirs[t] * edge).sum(axis=1))
+        return np.arctan2((dirs[t] * s).sum(axis=1), (dirs[t] * edge).sum(axis=1))
 
-    turn = angle(g) - angle(f)
+    turn = angle(g, side[1]) - angle(f, side[0])
     turn -= np.round(turn / (np.pi / 2)) * (np.pi / 2)
-    mid = (verts[a] + verts[b]) / 2
-    span = np.linalg.norm(centers[g] - mid, axis=1) + np.linalg.norm(centers[f] - mid, axis=1)
     use = known[f] & known[g]
-    weight = np.clip(span / length, 0.05, 20) * np.where(use, 1.0, 0.1)
-    target = np.where(use, -turn * length / np.maximum(span, 1e-30), 0.0)
+
+    # Step from center to center, unfolded around the edge into the plane of both faces.
+    to_f, to_g = centers[f] - verts[a], centers[g] - verts[a]
+    along = ((to_g - to_f) * edge).sum(axis=1)
+    across = (to_g * side[1]).sum(axis=1) - (to_f * side[0]).sum(axis=1)
+    area = np.maximum(np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1) / 2, 1e-30)
+    area = area[f] + area[g]
+    weight = area / 3 / np.maximum(along**2 + across**2, 1e-30) * np.where(use, 1.0, 0.1)
 
     m = len(a)
-    grad = sp.csr_matrix((np.r_[-np.ones(m), np.ones(m)], (np.r_[:m, :m], np.r_[a, b])), (m, n))
-    lhs = grad.T @ sp.diags(weight) @ grad + 1e-6 * sp.identity(n)
-    size = spla.spsolve(lhs.tocsc(), grad.T @ (weight * target))
+    rows, cols, turned, straight = [], [], [], []
+    for t, s in ((f, side[0]), (g, side[1])):
+        step = along[:, None] * edge + across[:, None] * s
+        for k in range(3):
+            opposite = p[t, (k + 2) % 3] - p[t, (k + 1) % 3]
+            rows.append(np.arange(m))
+            cols.append(tris[t, k])
+            turned.append(-0.5 * (opposite * step).sum(axis=1) / area)
+            straight.append(-0.5 * (opposite * np.cross(normals[t], step)).sum(axis=1) / area)
+    index = (np.concatenate(rows), np.concatenate(cols))
+    turned = sp.csr_matrix((np.concatenate(turned), index), (m, n))
+    straight = sp.csr_matrix((np.concatenate(straight), index), (m, n))
+    w = sp.diags(weight)
+    # The second term is weak. It holds vertices that belong to a single triangle.
+    lhs = turned.T @ w @ turned + 1e-2 * straight.T @ w @ straight + 1e-8 * sp.identity(n)
+    size = spla.spsolve(lhs.tocsc(), turned.T @ (weight * np.where(use, turn, 0.0)))
     return size - np.median(size)
 
 

@@ -275,6 +275,10 @@ void mergeComponentReport(RemeshRunReport &dst, const RemeshRunReport &src, bool
   dst.cancel_cancelled_pairs += src.cancel_cancelled_pairs;
   dst.cancel_reverted_rounds += src.cancel_reverted_rounds;
   dst.cancel_singularities_after += src.cancel_singularities_after;
+  dst.density_fit_solved = (first || dst.density_fit_solved) && src.density_fit_solved;
+  dst.density_fit_clamped = std::max(dst.density_fit_clamped, src.density_fit_clamped);
+  dst.density_fit_turn_error =
+      std::max(dst.density_fit_turn_error, src.density_fit_turn_error);
   dst.parametrization_folds += src.parametrization_folds;
   dst.solve_faces += src.solve_faces;
   dst.min_jacobian =

@@ -99,7 +99,7 @@ class FitSize(unittest.TestCase):
         dirs[::2] = np.cross([0, 0, 1], dirs[::2])  # a quarter turn is the same cross
         size = fit_log_size(v, t, dirs, np.ones(len(t), bool))
         slope, offset = np.polyfit(np.log(r.ravel()), size, 1)
-        self.assertAlmostEqual(slope, 1, delta=0.05)  # see the bias noted in fit_size.py
+        self.assertAlmostEqual(slope, 1, delta=0.02)
         np.testing.assert_allclose(size, slope * np.log(r.ravel()) + offset, atol=0.01)
 
 

@@ -227,6 +227,9 @@ void usage()
       "  --auto-density <0|1>     curvature-driven sizing field (default 0)\n"
       "  --density-min <f>        density clamp floor (default 0.25)\n"
       "  --density-max <f>        density clamp ceiling (default 4)\n"
+      "  --fit-density <0|1>      fit the quad sizes to the cross field (default 0)\n"
+      "  --fit-density-detail <f> pull of the fitted sizes toward the detail size "
+      "(default 0.001)\n"
       "  --density-gradation <f>  bound size growth rate; 0=off (default 0.5)\n"
       "  --density-gradation-iters <int>  limiter sweep cap (default 10)\n"
       "  --pre-remesh <0|1>       field-aligned input pre-remesh (default 0)\n"
@@ -402,6 +405,10 @@ int main(int argc, char **argv)
       params.density_min = float(std::atof(next("--density-min")));
     else if (a == "--density-max")
       params.density_max = float(std::atof(next("--density-max")));
+    else if (a == "--fit-density")
+      params.fit_density = toBool(next("--fit-density"));
+    else if (a == "--fit-density-detail")
+      params.fit_density_detail = float(std::atof(next("--fit-density-detail")));
     else if (a == "--density-gradation")
       params.density_gradation = float(std::atof(next("--density-gradation")));
     else if (a == "--density-gradation-iters")

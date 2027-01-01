@@ -56,6 +56,11 @@ struct RemeshRunReport {
   int cancel_reverted_rounds = 0;
   int cancel_singularities_after = 0;
 
+  // Field-fitted sizing (fit_density): see DensityFitStats.
+  bool density_fit_solved = false;
+  float density_fit_clamped = 0.0f;
+  float density_fit_turn_error = 0.0f;
+
   // Quantization stats (M5). parametrization_folds = pre-extraction folded faces
   // on the solve mesh's (u,v); quantize_feasible = the integer-grid map was
   // reached (no spirals). min_jacobian <= 0 ⇒ folds remain.

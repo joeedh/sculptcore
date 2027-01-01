@@ -169,6 +169,15 @@ struct RemeshParams {
   float density_min = 0.25f;
   float density_max = 4.0f;
 
+  /* Replace the sizing field with the quad sizes that the cross field needs, so that the
+   * parametrization can follow a turning field without folding. Implies density
+   * consumption. The result stays near a detail size: the painted density with use_density,
+   * and otherwise the curvature size of auto_density. */
+  bool fit_density = false;
+  /* Strength of the pull toward the detail size. Larger keeps more quads on detailed areas
+   * and leaves more folds. */
+  float fit_density_detail = 1e-3f;
+
   /* Tier 3b: bound the spatial growth rate of the size field (Alauzet) so quad
    * size never shears across a steep density step. Max world-space size growth
    * per unit distance; 0 = off. Typical 0.3–1.0. Applies to auto OR painted

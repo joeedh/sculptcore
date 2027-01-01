@@ -520,7 +520,20 @@ void RemeshUi::drawPanel()
   tip("Tier 3: derive the density map from curvature (s = curvature x target, "
       "density = clamp(s^2, min, max)) so curved regions get finer quads and "
       "flat regions coarser. Implies 'use density'.");
-  ImGui::BeginDisabled(!P.auto_density);
+  ImGui::Checkbox("fit density to field", &P.fit_density);
+  tip("Choose the quad sizes that let quads follow the cross field where it turns, which "
+      "removes most folds. Stays near the painted or curvature sizes.");
+  ImGui::BeginDisabled(!P.fit_density);
+  ImGui::SliderFloat("fit detail",
+                     &P.fit_density_detail,
+                     0.0f,
+                     0.1f,
+                     "%.4f",
+                     ImGuiSliderFlags_Logarithmic);
+  tip("Pull of the fitted sizes toward the painted or curvature sizes. Larger keeps more "
+      "quads on detailed areas and leaves more folds.");
+  ImGui::EndDisabled();
+  ImGui::BeginDisabled(!P.auto_density && !P.fit_density);
   ImGui::SliderFloat("density min", &P.density_min, 0.05f, 1.0f, "%.2f");
   tip("Lower clamp on auto density: the coarsest sizing (largest quads) allowed "
       "on flat regions.");

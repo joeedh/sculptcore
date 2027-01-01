@@ -392,6 +392,10 @@ bool RemeshApp::runRemesh(std::string &err)
       argf(params.density_min),
       "--density-max",
       argf(params.density_max),
+      "--fit-density",
+      argb(params.fit_density),
+      "--fit-density-detail",
+      argf(params.fit_density_detail),
       "--density-gradation",
       argf(params.density_gradation),
       "--density-gradation-iters",
@@ -790,6 +794,8 @@ std::string RemeshApp::handleCommand(const std::string &line)
       << "auto_density=" << (params.auto_density ? 1 : 0) << "\n"
       << "density_min=" << params.density_min << "\n"
       << "density_max=" << params.density_max << "\n"
+      << "fit_density=" << (params.fit_density ? 1 : 0) << "\n"
+      << "fit_density_detail=" << params.fit_density_detail << "\n"
       << "density_gradation=" << params.density_gradation << "\n"
       << "density_gradation_iters=" << params.density_gradation_iters << "\n"
       << "pre_remesh=" << int(params.pre_remesh) << "\n"
@@ -909,6 +915,10 @@ std::string RemeshApp::handleCommand(const std::string &line)
       params.density_min = float(d);
     } else if (name == "density_max") {
       params.density_max = float(d);
+    } else if (name == "fit_density") {
+      params.fit_density = iv != 0;
+    } else if (name == "fit_density_detail") {
+      params.fit_density_detail = float(d);
     } else if (name == "density_gradation") {
       params.density_gradation = float(d);
     } else if (name == "density_gradation_iters") {

@@ -33,6 +33,8 @@ class RemeshParams(BoundObject):
     auto_density: bool
     density_min: float
     density_max: float
+    fit_density: bool
+    fit_density_detail: float
     density_gradation: float
     density_gradation_iters: int32
     pre_remesh: bool

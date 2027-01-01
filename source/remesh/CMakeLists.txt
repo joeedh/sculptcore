@@ -20,6 +20,7 @@ set(SRC
   PUBLIC field/cross_field.h
   PUBLIC field/constraints.h
   PUBLIC field/density.h
+  PUBLIC field/fit_density.h
   PUBLIC field/singularity_adjust.h
   PUBLIC param/cut_graph.h
   PUBLIC param/seamless_param.h
@@ -40,6 +41,7 @@ set(SRC
   field/cross_field.cc
   field/constraints.cc
   field/density.cc
+  field/fit_density.cc
   field/singularity_adjust.cc
   param/cut_graph.cc
   param/seamless_param.cc
