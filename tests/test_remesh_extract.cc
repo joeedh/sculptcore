@@ -607,6 +607,51 @@ void testQuadRemeshPipeline()
   litestl::alloc::Delete<Mesh>(t);
 }
 
+double signedVolume(Mesh &m)
+{
+  double v = 0.0;
+  for (int f : m.f) {
+    int c0 = m.l.c[m.f.l[f]];
+    math::float3 a = m.v.co[m.c.v[c0]];
+    for (int c = m.c.next[c0]; m.c.next[c] != c0; c = m.c.next[c]) {
+      math::float3 b = m.v.co[m.c.v[c]], d = m.v.co[m.c.v[m.c.next[c]]];
+      v += double(a.dot(b.cross(d))) / 6.0;
+    }
+  }
+  return v;
+}
+
+// The output has to face the way its input does, also for an input that is inside
+// out. Mirroring the positions and leaving the faces alone makes one.
+void testOutputOrientation()
+{
+  for (int shape = 0; shape < 3; shape++) {
+    for (bool mirrored : {false, true}) {
+      Mesh *m = shape == 0   ? mesh::makeUVSphere(24, 32, 1.0f)
+                : shape == 1 ? mesh::makeTorus(48, 24, 1.0f, 0.4f)
+                             : mesh::createCube(12);
+      if (mirrored) {
+        for (int v : m->v) {
+          math::float3 p = m->v.co[v];
+          p[0] = -p[0];
+          m->v.co[v] = p;
+        }
+      }
+      remesh::RemeshParams p;
+      p.target_quad_count = 1200;
+      Mesh *out = remesh::QuadRemesh(*m, p);
+      TASSERT(out != nullptr);
+      if (out) {
+        double a = signedVolume(*m), b = signedVolume(*out);
+        fprintf(stderr, "[orientation/%d%s] in=%g out=%g\n", shape, mirrored ? "m" : "", a, b);
+        TASSERT(b / a > 0.8 && b / a < 1.2);
+        litestl::alloc::Delete<Mesh>(out);
+      }
+      litestl::alloc::Delete<Mesh>(m);
+    }
+  }
+}
+
 // Tier 6.4: per_component splits the work mesh into connected components and
 // remeshes each independently with the shared global edge length; the merged
 // output keeps both closed spheres, and the report counts the sub-runs.
@@ -834,6 +879,7 @@ int main()
   testOddCapExtract();
   testReproject();
   testQuadRemeshPipeline();
+  testOutputOrientation();
   testPerComponent();
   testBoundarySurvival();
   testSimpleObj();

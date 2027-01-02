@@ -218,6 +218,15 @@ This comes first because it changes the output. Fandisk at 4000 quads went from 
 faces in a trial, with the same holes, probably from different choices in the cap pass. Find out why
 before accepting it, then record the baseline that later gates use.
 
+Status: built. The face-count change on fandisk comes only from the cap pass. With `--cap-odd 0` the old and new
+outputs have the same 3923 quads in reverse order. An odd rim is closed by splitting the whole quad strip between
+it and another odd rim, which adds one quad per quad of the strip. The pass takes the first rim edge it finds, and
+the new winding changes the edge order, so it splits other strips. Both outputs have 113 irregular vertices, 24 paired
+rims and no open rim. Choosing the shortest strip would remove this dependence, and is not part of this phase.
+
+The LiteMesh host in faber-leaf takes the output as it is, and the Blender addon does not call the quad remesher. Neither
+compensates for the flip.
+
 ### Phase 2: fold repair that keeps the grid
 
 1. In `stiffenInjectivity`, lower the cap on face weights from `1e4` to `1e2`. The locks stay at `1e6`.

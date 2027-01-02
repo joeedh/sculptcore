@@ -492,6 +492,8 @@ void walkCells(QuadExtractCtx &ctx)
         gvOut[g] = out->make_vertex(gvpos[g]);
       vs.append(gvOut[g]);
     }
+    // The walk goes around a cell clockwise as seen from the input's outside.
+    std::reverse(vs.data(), vs.data() + vs.size());
     out->make_face(vs);
     stats.num_quads++;
   }

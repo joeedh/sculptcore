@@ -93,10 +93,9 @@ ReprojectStats reprojectToSurface(Mesh &out, Mesh &input, const ReprojectParams 
     }
   }
 
-  /* The output's winding may be globally flipped relative to the input (quad
-   * extraction does not inherit orientation), which would aim the sheet filter
-   * below at the far surface. Calibrate the filter sign once by voting normal
-   * agreement at unfiltered closest points over a vertex sample. */
+  // The sheet filter below needs normals that agree with the input's. An input with
+  // mixed winding can leave most of the output facing the other way, so pick the
+  // filter's sign once by a vote over unfiltered closest points.
   const bool filtered = params.sheet_min_dot > -1.0f;
   out.recalc_normals();
   float orient = 1.0f;
