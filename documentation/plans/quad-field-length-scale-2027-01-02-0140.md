@@ -1,7 +1,7 @@
 # Plan: one length scale for the cross field, kept through the whole field stage
 
-Status: reviewed by three adversarial agents, then revised again after the full runs. Not built. No defaults
-have changed. The full runs changed two parts of the plan: the fold repair fix (Phase 2), and the cone
+Status: reviewed by three adversarial agents, then revised again after the full runs. Phases 0 to 2
+are built and the rest is not. No defaults have changed. The full runs changed two parts of the plan: the fold repair fix (Phase 2), and the cone
 lattice, which now stays off (Phase 5). The last two sections list what changed.
 
 ## Goal
@@ -253,6 +253,30 @@ with today's defaults has a residual of 0.016, which fits the loosened grid of f
 
 Gate: no run that was feasible becomes infeasible, no run ends infeasible because of fold repair, and no run
 contains a non-finite value. Fold counts of earlier infeasible runs were too low, so they are not a baseline.
+
+Status: built, and the gate passes. Over 63 runs (21 assets at three targets, default settings) 62 were feasible before
+and all 63 are now. No manifest contains a non-finite value. The fox run with a residual of 0.016 ends at 7e-6. It
+reports 55 folds where it used to report 32, because the old count came from a loosened grid. In the other runs
+the fold count is unchanged or lower. Ace at 97% goes from 229 to 66, and fox-2k at 97% and 103% from 135 to 70 and
+115 to 60.
+
+The tests cover the grid check with a noisy sphere whose repair used to end infeasible at a tolerance of 1e-5, and the
+non-finite check with a NaN vertex position. No synthetic input was found that needs the lower cap, so only the
+corpus shows its effect.
+
+Baseline for later gates, as medians over 97%, 100% and 103% of the target:
+
+| asset | quads | irregular | crossed twice | longest strip | agreement, solve | agreement, final | folds | holes |
+|---|---|---|---|---|---|---|---|---|
+| anime-girl | 17141 | 1029 | 5.6% | 14% | 0.96 | 0.54 | 355 | 8 |
+| anime-girl-manifold | 18188 | 1017 | 6.0% | 18% | 0.96 | 0.48 | 155 | 1 |
+| fandisk | 17171 | 160 | 11.8% | 42% | 0.97 | 0.74 | 0 | 0 |
+| fandisk-rotated | 16744 | 200 | 11.0% | 43% | 0.94 | 0.60 | 2 | 0 |
+| fox | 17966 | 1213 | 5.3% | 17% | 0.91 | 0.30 | 55 | 2 |
+| fox-2k | 2240 | 410 | 13.1% | 33% | 0.90 | 0.16 | 70 | 1 |
+| rockerarm | 17745 | 161 | 20.1% | 51% | 0.96 | 0.77 | 4 | 0 |
+| ace | 27782 | 1072 | 4.1% | 11% | 0.95 | 0.55 | 139 | 8 |
+| dragon | 20160 | 864 | 4.5% | 12% | 0.96 | 0.45 | 244 | 4 |
 
 ### Phase 3: keep the data terms in the re-solve
 

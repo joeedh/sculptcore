@@ -446,22 +446,26 @@ bool QuantizeSolver::solveAll(bool /*fullRefactor*/)
   if (solver.info() != Eigen::Success) {
     return false;
   }
-  t0 = Clock::now();
-  x = solver.solve(bcur);
+  return solveKept();
+}
+bool QuantizeSolver::solveKept()
+{
+  Clock::time_point t0 = Clock::now();
+  Eigen::VectorXd sol = solver.solve(bcur);
   backsolve_acc += msSince(t0);
   stats.back_solves++;
-  return solver.info() == Eigen::Success;
+  if (solver.info() != Eigen::Success || !allFinite(sol.data(), N)) {
+    return false;
+  }
+  x = sol;
+  return true;
 }
 // RHS-only solve against the kept factor (matrix unchanged since the last
 // solveAll). Used by the ARAP inner iterations.
 bool QuantizeSolver::solveRhs()
 {
-  Clock::time_point t0 = Clock::now();
   assembleBcur();
-  x = solver.solve(bcur);
-  backsolve_acc += msSince(t0);
-  stats.back_solves++;
-  return solver.info() == Eigen::Success;
+  return solveKept();
 }
 // Multi-RHS solve against the kept factor (matrix unchanged); columns are
 // replaced by their solutions. Used by the Tier-1b probe batch.
@@ -471,7 +475,7 @@ bool QuantizeSolver::solveBatch(Eigen::MatrixXd &B)
   Eigen::MatrixXd X = solver.solve(B);
   backsolve_acc += msSince(t0);
   stats.back_solves++;
-  if (solver.info() != Eigen::Success) {
+  if (solver.info() != Eigen::Success || !allFinite(X.data(), int(X.size()))) {
     return false;
   }
   B = X;
@@ -547,6 +551,10 @@ bool QuantizeSolver::factorFull()
     if (cc.status < CHOLMOD_OK) {
       return false;
     }
+  }
+  // A broken-down factorization is only a CHOLMOD warning, so test it here.
+  if (Lsuper->minor < size_t(N)) {
+    return false;
   }
   simpCurrent = false;
   Lsolve = Lsuper;
@@ -660,14 +668,16 @@ bool QuantizeSolver::solveCurrent()
     return false;
   }
   const double *xd = reinterpret_cast<const double *>(xc->x);
-  x.resize(N);
-  for (int i = 0; i < N; i++) {
-    x[i] = xd[i];
+  // A factor that broke down still solves, to NaN or infinity. Keep the last
+  // finite x then.
+  const bool ok = allFinite(xd, N);
+  if (ok) {
+    x = Eigen::Map<const Eigen::VectorXd>(xd, N);
   }
   cholmod_free_dense(&xc, &cc);
   backsolve_acc += msSince(t0);
   stats.back_solves++;
-  return true;
+  return ok;
 }
 
 bool QuantizeSolver::solveAll(bool fullRefactor)
@@ -719,7 +729,7 @@ bool QuantizeSolver::solveBatch(Eigen::MatrixXd &B)
   cholmod_free_dense(&xc, &cc);
   backsolve_acc += msSince(t0);
   stats.back_solves++;
-  return true;
+  return allFinite(B.data(), int(B.size()));
 }
 // Probe-column RHS for the current g.t_int (same values solveCurrent uses).
 void QuantizeSolver::probeRhs(Eigen::VectorXd &out)

@@ -59,18 +59,6 @@ void QuantizeSolver::relaxSeamIntegers()
   // feasible (max integer residual within tol) -- so the integer cocycle stays
   // valid and the no-spiral guarantee is never traded away. Runs before the
   // injectivity stiffening so the re-solves use the clean (faceW == 1) factor.
-  auto maxResidual = [&](const double *xv = nullptr) -> double {
-    double r = 0.0;
-    for (int s = 0; s < S; s++) {
-      double t1x, t1y, t2x, t2y;
-      realizedT(s, t1x, t1y, t2x, t2y, xv);
-      double kx = double(g.t_int[s][0]), ky = double(g.t_int[s][1]);
-      double d1 = std::sqrt((t1x - kx) * (t1x - kx) + (t1y - ky) * (t1y - ky));
-      double d2 = std::sqrt((t2x - kx) * (t2x - kx) + (t2y - ky) * (t2y - ky));
-      r = std::fmax(r, std::fmax(d1, d2));
-    }
-    return r;
-  };
   // Under cone locks a move must also keep the locked cones on Z^2, and a cone
   // endpoint is no freer than a regular one, so only sides whose two endpoints
   // are both on open fans are candidates.
@@ -80,9 +68,6 @@ void QuantizeSolver::relaxSeamIntegers()
   const bool elimMoves = params.eliminate && elim.built && !stats.elim_aborted &&
                          int(elim.z.size()) == int(elim.unknownCone.size()) &&
                          elim.z.size() > 0;
-  auto feasible = [&](const double *xv) {
-    return maxResidual(xv) <= params.integer_tol && (!coneLocks || coneResidual(xv) <= params.integer_tol);
-  };
   Vector<char> sideOpen;
   if (coneLocks && !elimMoves) {
     sideOpen.resize(S);
@@ -280,12 +265,12 @@ void QuantizeSolver::relaxSeamIntegers()
           break;
         }
         // Each column's residual is measured against its own probe integers
-        // (maxResidual reads g.t_int), exactly like the serial probes.
+        // (gridFeasible reads g.t_int), exactly like the serial probes.
         const double *xs[4];
         bool feas[4];
         for (int mi = 0; mi < 4; mi++) {
           xs[mi] = probeB.col(mi).data();
-          feas[mi] = derived[mi] && setProbe(ci, mi) && feasible(xs[mi]);
+          feas[mi] = derived[mi] && setProbe(ci, mi) && gridFeasible(xs[mi]);
         }
         restoreProbe(ci);
         int nf[4];
@@ -332,8 +317,10 @@ void QuantizeSolver::stiffenInjectivity()
   // frozen by the seam/fix/singularity penalties; the linear MIQ map has no
   // injectivity guarantee and can fold where curvature concentrates. Each round
   // multiplies every folded face's Dirichlet energy + field RHS by a ramped
-  // weight (capped below the 1e6 penalties so it never breaks the locked grid),
-  // pulling it toward its det>0 field-aligned target. Keep the lowest-fold result.
+  // weight, pulling it toward its det>0 field-aligned target. The locks are
+  // penalties of 1e6, so a stiffer patch also loosens the grid: the cap limits
+  // that, and only a result that is still on the grid is kept.
+  const double kMaxStiffen = 1.0e2;
   int inj_iters = params.inj_iters;
   Clock::time_point t_phase = Clock::now();
   if (all_solved && inj_iters > 0) {
@@ -376,17 +363,18 @@ void QuantizeSolver::stiffenInjectivity()
             cc = m.c.next[cc];
           } while (cc != c0);
           if (touches) {
-            faceW[f] = std::min(faceW[f] * 4.0, 1.0e4);
+            faceW[f] = std::min(faceW[f] * 4.0, kMaxStiffen);
           }
         }
       });
       rebuildBase(true);
-      if (!solveAll(true)) { // base stiffness rescaled -> full re-factorization
-        all_solved = false;
+      // The stiffness changed, so this is a full re-factorization. bestX stays a
+      // valid solution when it fails.
+      if (!solveAll(true)) {
         break;
       }
       int fold = countFoldsJ();
-      if (fold < bestFold) {
+      if (fold < bestFold && gridFeasible()) {
         bestFold = fold;
         bestX = x;
         stale = 0;

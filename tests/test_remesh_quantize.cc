@@ -26,6 +26,10 @@
 //    DIRECT, a forced split chain dislocates GREEDY but not elimination, and
 //    an aborted build falls back to cone locks. Tier-1b moves free unknowns
 //    under elimination without adding a fold or breaking a row.
+//  - Fold repair keeps the grid: stiffening a folded patch never leaves the map
+//    outside the tolerance when it started inside.
+//  - Non-finite solve: a solution with a NaN is reported as unsolved and
+//    infeasible, with finite statistics.
 #include "test_util.h"
 
 #include "litestl/math/vector.h"
@@ -927,6 +931,88 @@ void testElimTier1b()
   litestl::alloc::Delete<Mesh>(b);
 }
 
+/** Stiffening pulls against the lock penalties, so it loosens the grid. On this
+ * sphere repair reaches fewer folds at a residual of 4e-5, from 5e-6 before it. With
+ * a tolerance between the two that result must be rejected, and with the
+ * default tolerance repair must still remove folds. */
+void testRepairKeepsGrid()
+{
+  auto run = [](bool lattice, double tol, int injIters) {
+    Mesh *m = mesh::makeUVSphere(24, 32, 2.0f);
+    addRadialNoise(m, 0.02f);
+    m->thawTopo();
+    mesh::triangulateMesh(*m);
+    remesh::CrossFieldParams p;
+    p.use_curvature = true;
+    remesh::computeCrossField(*m, p);
+    remesh::QuantizeParams qp;
+    qp.target_edge_length = 0.05f;
+    qp.cone_lattice = lattice;
+    qp.integer_tol = tol;
+    qp.inj_iters = injIters;
+    qp.local_untangle_iters = 0;
+    remesh::QuantizeStats st = remesh::computeQuantization(*m, qp);
+    fprintf(
+        stderr,
+        "[repair] lattice=%d tol=%g iters=%d res=%.3e cone=%.3e folds=%d feasible=%d\n",
+        int(lattice),
+        tol,
+        injIters,
+        st.max_integer_residual,
+        st.max_cone_residual,
+        st.parametrization_folds,
+        int(st.feasible));
+    litestl::alloc::Delete<Mesh>(m);
+    return st;
+  };
+  for (bool lattice : {false, true}) {
+    for (double tol : {1e-5, 1e-4}) {
+      remesh::QuantizeStats before = run(lattice, tol, 0);
+      remesh::QuantizeStats after = run(lattice, tol, 25);
+      TASSERT(before.feasible);
+      TASSERT(after.feasible);
+      TASSERT(after.parametrization_folds <= before.parametrization_folds);
+      if (tol == 1e-4) {
+        TASSERT(after.parametrization_folds < before.parametrization_folds);
+      }
+    }
+  }
+}
+
+/** A NaN position at one vertex makes the solution NaN. The quantizer has to stop
+ * and say so. Comparisons with NaN are false, so its checks pass by default. */
+void testNonFiniteSolve()
+{
+  for (bool lattice : {false, true}) {
+    Mesh *m = mesh::makeUVSphere(12, 16, 1.0f);
+    m->thawTopo();
+    mesh::triangulateMesh(*m);
+    remesh::CrossFieldParams p;
+    remesh::computeCrossField(*m, p);
+    for (int v : m->v) {
+      m->v.co[v] = litestl::math::float3(std::nanf(""), 0.0f, 0.0f);
+      break;
+    }
+    remesh::QuantizeParams qp;
+    qp.target_edge_length = 0.2f;
+    qp.cone_lattice = lattice;
+    remesh::QuantizeStats st = remesh::computeQuantization(*m, qp);
+    fprintf(stderr,
+            "[non-finite] lattice=%d solved=%d feasible=%d folds=%d min_jac=%g res=%g\n",
+            int(lattice),
+            int(st.solved),
+            int(st.feasible),
+            st.parametrization_folds,
+            st.min_jacobian,
+            st.max_integer_residual);
+    TASSERT(!st.solved);
+    TASSERT(!st.feasible);
+    TASSERT(std::isfinite(st.min_jacobian));
+    TASSERT(std::isfinite(st.max_integer_residual));
+    litestl::alloc::Delete<Mesh>(m);
+  }
+}
+
 } // namespace
 
 int main()
@@ -949,5 +1035,7 @@ int main()
   testElimOverConstrained();
   testElimSplitChain();
   testElimTier1b();
+  testRepairKeepsGrid();
+  testNonFiniteSolve();
   return retval;
 }

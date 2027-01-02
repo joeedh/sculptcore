@@ -190,23 +190,17 @@ void QuantizeSolver::writeResults()
   // Final integer residual: max over all sides of how far each endpoint's
   // realized translation sits from its locked integer (a side the budget could
   // not pull onto an integer shows up here -> reported infeasible).
-  double residual = 0.0;
   for (int s = 0; s < S; s++) {
     double t1x, t1y, t2x, t2y;
     realizedT(s, t1x, t1y, t2x, t2y);
     g.t_real[s] = float2(float(0.5 * (t1x + t2x)), float(0.5 * (t1y + t2y)));
-    double kx = double(g.t_int[s][0]), ky = double(g.t_int[s][1]);
-    double d1 = std::sqrt((t1x - kx) * (t1x - kx) + (t1y - ky) * (t1y - ky));
-    double d2 = std::sqrt((t2x - kx) * (t2x - kx) + (t2y - ky) * (t2y - ky));
-    residual = std::fmax(residual, std::fmax(d1, d2));
   }
 
   stats.solved = all_solved;
-  stats.max_integer_residual = residual;
+  stats.max_integer_residual = sideResidual();
   stats.max_cone_residual = coneResidual();
   measureConeGap();
-  stats.feasible = all_solved && (residual < params.integer_tol) &&
-                   stats.max_cone_residual < params.integer_tol;
+  stats.feasible = all_solved && gridFeasible();
 
   // Write the snapped per-corner (u, v) and the integer per-edge translations.
   BuiltinAttr<float2, ".remesh.c.uv", AttrFlag::TEMP> uv;
@@ -331,10 +325,10 @@ void QuantizeSolver::writeResults()
         gvx /= totA;
         gvy /= totA;
         double jac = gux * gvy - guy * gvx;
-        if (jac <= 0.0) {
+        if (!(jac > 0.0)) { // a NaN counts as a fold
           nfo++;
         }
-        if (first || jac < mj) {
+        if (std::isfinite(jac) && (first || jac < mj)) {
           mj = jac;
           first = false;
         }

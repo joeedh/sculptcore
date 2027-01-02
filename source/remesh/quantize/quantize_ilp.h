@@ -63,8 +63,8 @@ struct QuantizeParams {
   double confidence_radius = 0.3;
   // Local-injectivity stiffening rounds, run after the integers lock. The linear
   // MIQ map can fold where curvature concentrates (cap/crease cones); each round
-  // ramps a Dirichlet+RHS weight on folded faces + their 1-ring (capped below the
-  // locked-grid penalties) to pull them flat, keeping the lowest-fold result.
+  // ramps a Dirichlet+RHS weight on folded faces + their 1-ring to pull them flat,
+  // keeping the lowest-fold result that is still within integer_tol of the grid.
   // Stops early once folds plateau, so a generous count is cheap. 0 disables.
   int inj_iters = 25;
   // Tier-1b seam-integer relaxation rounds, run right after rounding (before the
@@ -161,7 +161,7 @@ struct QuantizeStats {
   double field_dev_max_deg = 0.0;
   double field_dev_frac = 0.0;
   int iters = 0;         // greedy rounding rounds run
-  bool solved = false;   // linear solves succeeded
+  bool solved = false;   // linear solves succeeded with finite results
   bool feasible = false; // sides and locked cones within integer_tol (no spirals)
 
   int stopped_after = 0; // QuantizeStop the run returned at; 0 = ran to the end

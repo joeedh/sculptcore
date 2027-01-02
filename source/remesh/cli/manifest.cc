@@ -5,6 +5,7 @@
 
 #include "remesh_cli_config.h"
 
+#include <cmath>
 #include <cstdio>
 #include <string>
 
@@ -30,6 +31,16 @@ const char *ssName(remesh::StageStatus s)
     return "skipped";
   }
 }
+
+/** A number as JSON text: 9 significant digits, or null when it is not finite. */
+struct Num {
+  char s[32];
+
+  explicit Num(double v)
+  {
+    std::snprintf(s, sizeof(s), std::isfinite(v) ? "%.9g" : "null", v);
+  }
+};
 
 // Escape a string for embedding in a JSON double-quoted value. Critically this
 // turns Windows path backslashes into `\\` (a bare `\s` is an invalid JSON
@@ -92,7 +103,7 @@ bool writeManifest(const char *path,
     return false;
 
   auto f3 = [&](const float3 &v) {
-    std::fprintf(f, "[%.9g, %.9g, %.9g]", v[0], v[1], v[2]);
+    std::fprintf(f, "[%s, %s, %s]", Num(v[0]).s, Num(v[1]).s, Num(v[2]).s);
   };
 
   std::fprintf(f, "{\n");
@@ -119,16 +130,17 @@ bool writeManifest(const char *path,
   std::fprintf(f, "  \"params\": {\n");
   std::fprintf(f, "    \"preset\": \"%s\",\n", jstr(preset).c_str());
   std::fprintf(f, "    \"target_quad_count\": %d,\n", p.target_quad_count);
-  std::fprintf(f, "    \"target_edge_length\": %.9g,\n", p.target_edge_length);
+  std::fprintf(f, "    \"target_edge_length\": %s,\n", Num(p.target_edge_length).s);
   std::fprintf(f, "    \"use_curvature\": %s,\n", jb(p.use_curvature));
   std::fprintf(f, "    \"use_sharp_features\": %s,\n", jb(p.use_sharp_features));
-  std::fprintf(f, "    \"sharp_angle\": %.9g,\n", p.sharp_angle);
-  std::fprintf(f, "    \"feature_hysteresis\": %.9g,\n", p.feature_hysteresis);
+  std::fprintf(f, "    \"sharp_angle\": %s,\n", Num(p.sharp_angle).s);
+  std::fprintf(f, "    \"feature_hysteresis\": %s,\n", Num(p.feature_hysteresis).s);
   std::fprintf(f, "    \"feature_min_chain\": %d,\n", p.feature_min_chain);
   std::fprintf(f, "    \"use_density\": %s,\n", jb(p.use_density));
   std::fprintf(
       f, "    \"quantize_direct_rounding\": %s,\n", jb(p.quantize_direct_rounding));
-  std::fprintf(f, "    \"untangle_field_max_dev\": %.9g,\n", p.untangle_field_max_dev);
+  std::fprintf(
+      f, "    \"untangle_field_max_dev\": %s,\n", Num(p.untangle_field_max_dev).s);
   std::fprintf(f, "    \"quant_inj_iters\": %d,\n", p.quant_inj_iters);
   std::fprintf(f, "    \"quant_seam_relax_iters\": %d,\n", p.quant_seam_relax_iters);
   std::fprintf(
@@ -139,48 +151,52 @@ bool writeManifest(const char *path,
   std::fprintf(f, "    \"reproject\": %s,\n", jb(p.reproject));
   std::fprintf(f, "    \"cap_odd_holes\": %s,\n", jb(p.cap_odd_holes));
   std::fprintf(f, "    \"smooth_iterations\": %d,\n", p.smooth_iterations);
-  std::fprintf(f, "    \"smooth_strength\": %.9g,\n", p.smooth_strength);
+  std::fprintf(f, "    \"smooth_strength\": %s,\n", Num(p.smooth_strength).s);
   std::fprintf(f, "    \"seed\": %u,\n", p.seed);
   std::fprintf(f, "    \"triage\": %s,\n", jb(p.triage));
-  std::fprintf(f, "    \"triage_weld_rel\": %.9g,\n", p.triage_weld_rel);
+  std::fprintf(f, "    \"triage_weld_rel\": %s,\n", Num(p.triage_weld_rel).s);
   std::fprintf(
-      f, "    \"triage_min_component_frac\": %.9g,\n", p.triage_min_component_frac);
+      f, "    \"triage_min_component_frac\": %s,\n", Num(p.triage_min_component_frac).s);
   std::fprintf(
-      f, "    \"input_hole_fill_max_frac\": %.9g,\n", p.input_hole_fill_max_frac);
+      f, "    \"input_hole_fill_max_frac\": %s,\n", Num(p.input_hole_fill_max_frac).s);
   std::fprintf(f, "    \"per_component\": %s,\n", jb(p.per_component));
   std::fprintf(f, "    \"curvature_smooth_iters\": %d,\n", p.curvature_smooth_iters);
-  std::fprintf(f, "    \"curvature_smooth_lambda\": %.9g,\n", p.curvature_smooth_lambda);
-  std::fprintf(f, "    \"field_smoothness\": %.9g,\n", p.field_smoothness);
-  std::fprintf(f, "    \"curvature_weight\": %.9g,\n", p.curvature_weight);
-  std::fprintf(f, "    \"singularity_cancel\": %s,\n", jb(p.singularity_cancel));
   std::fprintf(
-      f, "    \"singularity_cancel_max_sep\": %.9g,\n", p.singularity_cancel_max_sep);
+      f, "    \"curvature_smooth_lambda\": %s,\n", Num(p.curvature_smooth_lambda).s);
+  std::fprintf(f, "    \"field_smoothness\": %s,\n", Num(p.field_smoothness).s);
+  std::fprintf(f, "    \"curvature_weight\": %s,\n", Num(p.curvature_weight).s);
+  std::fprintf(f, "    \"singularity_cancel\": %s,\n", jb(p.singularity_cancel));
+  std::fprintf(f,
+               "    \"singularity_cancel_max_sep\": %s,\n",
+               Num(p.singularity_cancel_max_sep).s);
   std::fprintf(f, "    \"auto_density\": %s,\n", jb(p.auto_density));
-  std::fprintf(f, "    \"density_min\": %.9g,\n", p.density_min);
-  std::fprintf(f, "    \"density_max\": %.9g,\n", p.density_max);
+  std::fprintf(f, "    \"density_min\": %s,\n", Num(p.density_min).s);
+  std::fprintf(f, "    \"density_max\": %s,\n", Num(p.density_max).s);
   std::fprintf(f, "    \"fit_density\": %s,\n", jb(p.fit_density));
-  std::fprintf(f, "    \"fit_density_detail\": %.9g,\n", p.fit_density_detail);
-  std::fprintf(f, "    \"density_gradation\": %.9g,\n", p.density_gradation);
+  std::fprintf(f, "    \"fit_density_detail\": %s,\n", Num(p.fit_density_detail).s);
+  std::fprintf(f, "    \"density_gradation\": %s,\n", Num(p.density_gradation).s);
   std::fprintf(f, "    \"density_gradation_iters\": %d,\n", p.density_gradation_iters);
   std::fprintf(f, "    \"pre_remesh\": %s,\n", jb(p.pre_remesh));
-  std::fprintf(f, "    \"pre_remesh_target\": %.9g,\n", p.pre_remesh_target);
+  std::fprintf(f, "    \"pre_remesh_target\": %s,\n", Num(p.pre_remesh_target).s);
   std::fprintf(f, "    \"pre_remesh_iters\": %d,\n", p.pre_remesh_iters);
   std::fprintf(f, "    \"pre_remesh_density\": %s,\n", jb(p.pre_remesh_density));
-  std::fprintf(f, "    \"pre_remesh_gradation\": %.9g,\n", p.pre_remesh_gradation);
+  std::fprintf(f, "    \"pre_remesh_gradation\": %s,\n", Num(p.pre_remesh_gradation).s);
   std::fprintf(
       f, "    \"pre_remesh_gradation_iters\": %d,\n", p.pre_remesh_gradation_iters);
-  std::fprintf(f, "    \"pre_remesh_align\": %.9g,\n", p.pre_remesh_align);
+  std::fprintf(f, "    \"pre_remesh_align\": %s,\n", Num(p.pre_remesh_align).s);
   std::fprintf(f, "    \"pre_remesh_field_cadence\": %d,\n", p.pre_remesh_field_cadence);
   std::fprintf(
       f, "    \"pre_remesh_bootstrap_iters\": %d,\n", p.pre_remesh_bootstrap_iters);
   std::fprintf(f, "    \"pre_remesh_smooth_iters\": %d,\n", p.pre_remesh_smooth_iters);
   std::fprintf(
-      f, "    \"pre_remesh_smooth_lambda\": %.9g,\n", p.pre_remesh_smooth_lambda);
-  std::fprintf(f, "    \"pre_remesh_converge_eps\": %.9g,\n", p.pre_remesh_converge_eps);
+      f, "    \"pre_remesh_smooth_lambda\": %s,\n", Num(p.pre_remesh_smooth_lambda).s);
+  std::fprintf(
+      f, "    \"pre_remesh_converge_eps\": %s,\n", Num(p.pre_remesh_converge_eps).s);
   std::fprintf(f,
                "    \"pre_remesh_preserve_features\": %s,\n",
                jb(p.pre_remesh_preserve_features));
-  std::fprintf(f, "    \"pre_remesh_sharp_angle\": %.9g,\n", p.pre_remesh_sharp_angle);
+  std::fprintf(
+      f, "    \"pre_remesh_sharp_angle\": %s,\n", Num(p.pre_remesh_sharp_angle).s);
   std::fprintf(f, "    \"pre_remesh_trace\": %s,\n", jb(p.pre_remesh_trace));
   std::fprintf(f, "    \"pre_remesh_anchors\": %s,\n", jb(p.pre_remesh_anchors));
   std::fprintf(f, "    \"auto_retry\": %s,\n", jb(p.auto_retry));
@@ -211,24 +227,27 @@ bool writeManifest(const char *path,
   std::fprintf(f, "    \"all_quad\": %s,\n", jb(r.all_quad));
   std::fprintf(f, "    \"irregular_interior_verts\": %d,\n", r.irregular_interior_verts);
   std::fprintf(f, "    \"interior_vert_count\": %d,\n", r.interior_vert_count);
-  std::fprintf(f, "    \"regular_interior_frac\": %.9g,\n", r.regular_interior_frac);
+  std::fprintf(f, "    \"regular_interior_frac\": %s,\n", Num(r.regular_interior_frac).s);
   std::fprintf(f, "    \"component_count\": %d,\n", r.component_count);
   std::fprintf(f, "    \"boundary_loop_count\": %d,\n", r.boundary_loop_count);
-  std::fprintf(f, "    \"boundary_dev_mean\": %.9g,\n", r.boundary_dev_mean);
-  std::fprintf(f, "    \"boundary_dev_max\": %.9g,\n", r.boundary_dev_max);
-  std::fprintf(f, "    \"input_dist_mean\": %.9g,\n", r.input_dist_mean);
-  std::fprintf(f, "    \"input_dist_max\": %.9g,\n", r.input_dist_max);
-  std::fprintf(f, "    \"reference_angle_mean\": %.9g,\n", r.reference_angle_mean);
-  std::fprintf(f, "    \"reference_angle_over20\": %.9g,\n", r.reference_angle_over20);
-  std::fprintf(f, "    \"reference_covered\": %.9g,\n", r.reference_covered);
+  std::fprintf(f, "    \"boundary_dev_mean\": %s,\n", Num(r.boundary_dev_mean).s);
+  std::fprintf(f, "    \"boundary_dev_max\": %s,\n", Num(r.boundary_dev_max).s);
+  std::fprintf(f, "    \"input_dist_mean\": %s,\n", Num(r.input_dist_mean).s);
+  std::fprintf(f, "    \"input_dist_max\": %s,\n", Num(r.input_dist_max).s);
+  std::fprintf(f, "    \"reference_angle_mean\": %s,\n", Num(r.reference_angle_mean).s);
+  std::fprintf(
+      f, "    \"reference_angle_over20\": %s,\n", Num(r.reference_angle_over20).s);
+  std::fprintf(f, "    \"reference_covered\": %s,\n", Num(r.reference_covered).s);
   std::fprintf(f, "    \"quad_strips\": %d,\n", r.quad_strips);
   std::fprintf(f, "    \"longest_strip\": %d,\n", r.longest_strip);
-  std::fprintf(f, "    \"longest_strip_frac\": %.9g,\n", r.longest_strip_frac);
-  std::fprintf(f, "    \"crossed_twice_frac\": %.9g,\n", r.crossed_twice_frac);
+  std::fprintf(f, "    \"longest_strip_frac\": %s,\n", Num(r.longest_strip_frac).s);
+  std::fprintf(f, "    \"crossed_twice_frac\": %s,\n", Num(r.crossed_twice_frac).s);
   std::fprintf(f, "    \"max_component_irregular\": %d,\n", r.max_component_irregular);
-  std::fprintf(f, "    \"max_adjacent_area_ratio\": %.9g,\n", r.max_adjacent_area_ratio);
-  std::fprintf(f, "    \"max_adjacent_edge_ratio\": %.9g,\n", r.max_adjacent_edge_ratio);
-  std::fprintf(f, "    \"min_interior_angle\": %.9g,\n", r.min_interior_angle);
+  std::fprintf(
+      f, "    \"max_adjacent_area_ratio\": %s,\n", Num(r.max_adjacent_area_ratio).s);
+  std::fprintf(
+      f, "    \"max_adjacent_edge_ratio\": %s,\n", Num(r.max_adjacent_edge_ratio).s);
+  std::fprintf(f, "    \"min_interior_angle\": %s,\n", Num(r.min_interior_angle).s);
   std::fprintf(f, "    \"min_angle_hist\": [");
   for (int i = 0; i < 9; i++)
     std::fprintf(f, "%s%d", i ? ", " : "", r.min_angle_hist[i]);
@@ -257,17 +276,20 @@ bool writeManifest(const char *path,
   std::fprintf(f, "    \"cancel_reverted_rounds\": %d,\n", rep.cancel_reverted_rounds);
   std::fprintf(
       f, "    \"cancel_singularities_after\": %d,\n", rep.cancel_singularities_after);
-  std::fprintf(f, "    \"field_agreement_solve\": %.9g,\n", rep.field_agreement_solve);
-  std::fprintf(f, "    \"field_agreement_final\": %.9g,\n", rep.field_agreement_final);
+  std::fprintf(
+      f, "    \"field_agreement_solve\": %s,\n", Num(rep.field_agreement_solve).s);
+  std::fprintf(
+      f, "    \"field_agreement_final\": %s,\n", Num(rep.field_agreement_final).s);
   std::fprintf(f, "    \"density_fit_solved\": %s,\n", jb(rep.density_fit_solved));
-  std::fprintf(f, "    \"density_fit_clamped\": %.9g,\n", rep.density_fit_clamped);
-  std::fprintf(f, "    \"density_fit_turn_error\": %.9g,\n", rep.density_fit_turn_error);
+  std::fprintf(f, "    \"density_fit_clamped\": %s,\n", Num(rep.density_fit_clamped).s);
+  std::fprintf(
+      f, "    \"density_fit_turn_error\": %s,\n", Num(rep.density_fit_turn_error).s);
   std::fprintf(f, "    \"parametrization_folds\": %d,\n", rep.parametrization_folds);
-  std::fprintf(f, "    \"min_jacobian\": %.9g,\n", rep.min_jacobian);
+  std::fprintf(f, "    \"min_jacobian\": %s,\n", Num(rep.min_jacobian).s);
   std::fprintf(f, "    \"quantize_feasible\": %s,\n", jb(rep.quantize_feasible));
   std::fprintf(f, "    \"quantize_fallback\": %s,\n", jb(rep.quantize_fallback));
   std::fprintf(f, "    \"solve_faces\": %d,\n", rep.solve_faces);
-  std::fprintf(f, "    \"derived_edge_length\": %.9g,\n", rep.derived_edge_length);
+  std::fprintf(f, "    \"derived_edge_length\": %s,\n", Num(rep.derived_edge_length).s);
   std::fprintf(f, "    \"quad_count_actual\": %d,\n", rep.quad_count_actual);
   std::fprintf(f, "    \"components_total\": %d,\n", rep.components_total);
   std::fprintf(f, "    \"components_remeshed\": %d,\n", rep.components_remeshed);
@@ -280,24 +302,24 @@ bool writeManifest(const char *path,
   std::fprintf(f, "      \"rounds\": %d,\n", qz.iters);
   std::fprintf(f, "      \"classes\": %d,\n", qz.num_classes);
   std::fprintf(f, "      \"cut_sides\": %d,\n", qz.num_cut_edges);
-  std::fprintf(f, "      \"residual\": %.9g,\n", qz.max_integer_residual);
+  std::fprintf(f, "      \"residual\": %s,\n", Num(qz.max_integer_residual).s);
   std::fprintf(f, "      \"num_singularities\": %d,\n", qz.num_singularities);
   std::fprintf(f, "      \"spurious_pairs\": %d,\n", qz.spurious_pairs);
   std::fprintf(f, "      \"stopped_after\": %d,\n", qz.stopped_after);
   std::fprintf(f, "      \"cut_mode\": %d,\n", p.quant_cut_mode);
   std::fprintf(f, "      \"cut_seed\": %u,\n", unsigned(p.quant_cut_seed));
   std::fprintf(f, "      \"param_folds\": %d,\n", qz.parametrization_folds);
-  std::fprintf(f, "      \"min_jacobian\": %.9g,\n", qz.min_jacobian);
+  std::fprintf(f, "      \"min_jacobian\": %s,\n", Num(qz.min_jacobian).s);
   std::fprintf(f, "      \"cone_gap_n\": %d,\n", qz.cone_gap_n);
   std::fprintf(f, "      \"cone_gap_over_quarter\": %d,\n", qz.cone_gap_over_quarter);
-  std::fprintf(f, "      \"cone_gap_max\": %.9g,\n", qz.cone_gap_max);
-  std::fprintf(f, "      \"cone_gap_mean\": %.9g,\n", qz.cone_gap_mean);
+  std::fprintf(f, "      \"cone_gap_max\": %s,\n", Num(qz.cone_gap_max).s);
+  std::fprintf(f, "      \"cone_gap_mean\": %s,\n", Num(qz.cone_gap_mean).s);
   std::fprintf(f, "      \"seamless_folds\": %d,\n", qz.seamless_folds);
   std::fprintf(
       f, "      \"seamless_folds_near_pairs\": %d,\n", qz.seamless_folds_near_pairs);
-  std::fprintf(f, "      \"field_dev_mean_deg\": %.9g,\n", qz.field_dev_mean_deg);
-  std::fprintf(f, "      \"field_dev_max_deg\": %.9g,\n", qz.field_dev_max_deg);
-  std::fprintf(f, "      \"field_dev_frac\": %.9g,\n", qz.field_dev_frac);
+  std::fprintf(f, "      \"field_dev_mean_deg\": %s,\n", Num(qz.field_dev_mean_deg).s);
+  std::fprintf(f, "      \"field_dev_max_deg\": %s,\n", Num(qz.field_dev_max_deg).s);
+  std::fprintf(f, "      \"field_dev_frac\": %s,\n", Num(qz.field_dev_frac).s);
   std::fprintf(f, "      \"full_refactors\": %d,\n", qz.full_refactors);
   std::fprintf(f, "      \"updowns\": %d,\n", qz.updowns);
   std::fprintf(f, "      \"simp_refreshes\": %d,\n", qz.simp_refreshes);
@@ -314,11 +336,11 @@ bool writeManifest(const char *path,
   std::fprintf(f, "      \"cones_locked\": %d,\n", qz.cones_locked);
   std::fprintf(f, "      \"cone_lock_batches\": %d,\n", qz.cone_lock_batches);
   std::fprintf(f, "      \"cone_lock_unforced\": %d,\n", qz.cone_lock_unforced);
-  std::fprintf(f, "      \"cone_shift_sum\": %.9g,\n", qz.cone_shift_sum);
-  std::fprintf(f, "      \"cone_shift_max\": %.9g,\n", qz.cone_shift_max);
-  std::fprintf(f, "      \"max_cone_residual\": %.9g,\n", qz.max_cone_residual);
+  std::fprintf(f, "      \"cone_shift_sum\": %s,\n", Num(qz.cone_shift_sum).s);
+  std::fprintf(f, "      \"cone_shift_max\": %s,\n", Num(qz.cone_shift_max).s);
+  std::fprintf(f, "      \"max_cone_residual\": %s,\n", Num(qz.max_cone_residual).s);
   std::fprintf(f, "      \"cone_lock_coincident\": %d,\n", qz.cone_lock_coincident);
-  std::fprintf(f, "      \"max_loop_closure\": %.9g,\n", qz.max_loop_closure);
+  std::fprintf(f, "      \"max_loop_closure\": %s,\n", Num(qz.max_loop_closure).s);
   std::fprintf(f, "      \"elim_rows\": %d,\n", qz.elim_rows);
   std::fprintf(f, "      \"elim_rowless_open\": %d,\n", qz.elim_rowless_open);
   std::fprintf(
@@ -334,19 +356,22 @@ bool writeManifest(const char *path,
   std::fprintf(f, "      \"elim_root_relations\": %d,\n", qz.elim_root_relations);
   std::fprintf(f, "      \"elim_root_dependent\": %d,\n", qz.elim_root_dependent);
   std::fprintf(f, "      \"elim_root_div_max\": %d,\n", qz.elim_root_div_max);
-  std::fprintf(f, "      \"elim_row_check\": %.9g,\n", qz.elim_row_check);
+  std::fprintf(f, "      \"elim_row_check\": %s,\n", Num(qz.elim_row_check).s);
   std::fprintf(f, "      \"closure_rows_violated\": %d,\n", qz.closure_rows_violated);
   std::fprintf(f, "      \"cone_row_violations\": %d,\n", qz.cone_row_violations);
   std::fprintf(f, "      \"elim_closure_exact\": %s,\n", jb(qz.elim_closure_exact));
   std::fprintf(f, "      \"elim_aborted\": %s,\n", jb(qz.elim_aborted));
   std::fprintf(f, "      \"elim_derived_sides\": %d,\n", qz.elim_derived_sides);
-  std::fprintf(f, "      \"elim_derived_gap_max\": %.9g,\n", qz.elim_derived_gap_max);
+  std::fprintf(
+      f, "      \"elim_derived_gap_max\": %s,\n", Num(qz.elim_derived_gap_max).s);
   std::fprintf(f,
-               "      \"elim_derived_gap_mean\": %.9g,\n",
-               qz.elim_derived_sides > 0 ? qz.elim_derived_gap_sum / qz.elim_derived_sides
-                                         : 0.0);
-  std::fprintf(f, "      \"elim_pivot_gap_max\": %.9g,\n", qz.elim_pivot_gap_max);
-  std::fprintf(f, "      \"elim_solve_check\": %.9g,\n", qz.elim_solve_check);
+               "      \"elim_derived_gap_mean\": %s,\n",
+               Num(qz.elim_derived_sides > 0
+                       ? qz.elim_derived_gap_sum / qz.elim_derived_sides
+                       : 0.0)
+                   .s);
+  std::fprintf(f, "      \"elim_pivot_gap_max\": %s,\n", Num(qz.elim_pivot_gap_max).s);
+  std::fprintf(f, "      \"elim_solve_check\": %s,\n", Num(qz.elim_solve_check).s);
   std::fprintf(f, "      \"gs_rounds\": %d,\n", qz.gs_rounds);
   std::fprintf(f, "      \"gs_converged\": %d,\n", qz.gs_converged);
   std::fprintf(f, "      \"gs_visits\": %d,\n", qz.gs_visits);
@@ -355,22 +380,22 @@ bool writeManifest(const char *path,
   std::fprintf(f, "      \"resort_full\": %d,\n", qz.resort_full);
   std::fprintf(f, "      \"resort_incr\": %d,\n", qz.resort_incr);
   std::fprintf(f, "      \"resort_keys\": %d,\n", qz.resort_keys);
-  std::fprintf(f, "      \"total_ms\": %.9g,\n", qz.total_ms);
-  std::fprintf(f, "      \"setup_ms\": %.9g,\n", qz.setup_ms);
-  std::fprintf(f, "      \"initial_factor_ms\": %.9g,\n", qz.initial_factor_ms);
-  std::fprintf(f, "      \"arap_ms\": %.9g,\n", qz.arap_ms);
-  std::fprintf(f, "      \"rounding_ms\": %.9g,\n", qz.rounding_ms);
-  std::fprintf(f, "      \"round_assemble_ms\": %.9g,\n", qz.round_assemble_ms);
-  std::fprintf(f, "      \"round_refactor_ms\": %.9g,\n", qz.round_refactor_ms);
-  std::fprintf(f, "      \"round_updown_ms\": %.9g,\n", qz.round_updown_ms);
-  std::fprintf(f, "      \"round_backsolve_ms\": %.9g,\n", qz.round_backsolve_ms);
-  std::fprintf(f, "      \"convert_ms\": %.9g,\n", qz.convert_ms);
-  std::fprintf(f, "      \"gs_ms\": %.9g,\n", qz.gs_ms);
-  std::fprintf(f, "      \"tier1b_ms\": %.9g,\n", qz.tier1b_ms);
-  std::fprintf(f, "      \"stiffen_ms\": %.9g,\n", qz.stiffen_ms);
-  std::fprintf(f, "      \"tier3_ms\": %.9g,\n", qz.tier3_ms);
-  std::fprintf(f, "      \"lock_cones_ms\": %.9g,\n", qz.lock_cones_ms);
-  std::fprintf(f, "      \"elim_ms\": %.9g\n", qz.elim_ms);
+  std::fprintf(f, "      \"total_ms\": %s,\n", Num(qz.total_ms).s);
+  std::fprintf(f, "      \"setup_ms\": %s,\n", Num(qz.setup_ms).s);
+  std::fprintf(f, "      \"initial_factor_ms\": %s,\n", Num(qz.initial_factor_ms).s);
+  std::fprintf(f, "      \"arap_ms\": %s,\n", Num(qz.arap_ms).s);
+  std::fprintf(f, "      \"rounding_ms\": %s,\n", Num(qz.rounding_ms).s);
+  std::fprintf(f, "      \"round_assemble_ms\": %s,\n", Num(qz.round_assemble_ms).s);
+  std::fprintf(f, "      \"round_refactor_ms\": %s,\n", Num(qz.round_refactor_ms).s);
+  std::fprintf(f, "      \"round_updown_ms\": %s,\n", Num(qz.round_updown_ms).s);
+  std::fprintf(f, "      \"round_backsolve_ms\": %s,\n", Num(qz.round_backsolve_ms).s);
+  std::fprintf(f, "      \"convert_ms\": %s,\n", Num(qz.convert_ms).s);
+  std::fprintf(f, "      \"gs_ms\": %s,\n", Num(qz.gs_ms).s);
+  std::fprintf(f, "      \"tier1b_ms\": %s,\n", Num(qz.tier1b_ms).s);
+  std::fprintf(f, "      \"stiffen_ms\": %s,\n", Num(qz.stiffen_ms).s);
+  std::fprintf(f, "      \"tier3_ms\": %s,\n", Num(qz.tier3_ms).s);
+  std::fprintf(f, "      \"lock_cones_ms\": %s,\n", Num(qz.lock_cones_ms).s);
+  std::fprintf(f, "      \"elim_ms\": %s\n", Num(qz.elim_ms).s);
   std::fprintf(f, "    },\n");
   // Extraction hole accounting (Tier 6): why each residual output boundary rim
   // was capped or left open.
@@ -426,11 +451,11 @@ bool writeManifest(const char *path,
                  "\"quantize_feasible\": %s, "
                  "\"failure_reason\": \"%s\", \"folds\": %d, "
                  "\"singularities\": %d, \"inverted\": %d, "
-                 "\"odd_residuals\": %d, \"edge_ratio\": %.9g, "
+                 "\"odd_residuals\": %d, \"edge_ratio\": %s, "
                  "\"from_original\": %s, \"duration_ms\": %lld, "
-                 "\"field_smoothness\": %.9g, \"curvature_smooth_iters\": %d, "
-                 "\"density_gradation\": %.9g, \"pre_remesh\": %s, "
-                 "\"target_edge_length\": %.9g, \"target_quad_count\": %d}",
+                 "\"field_smoothness\": %s, \"curvature_smooth_iters\": %d, "
+                 "\"density_gradation\": %s, \"pre_remesh\": %s, "
+                 "\"target_edge_length\": %s, \"target_quad_count\": %d}",
                  i ? "," : "",
                  a.escalation,
                  jb(a.success),
@@ -440,14 +465,14 @@ bool writeManifest(const char *path,
                  a.num_singularities,
                  a.inverted_faces,
                  a.odd_residuals,
-                 a.max_adjacent_edge_ratio,
+                 Num(a.max_adjacent_edge_ratio).s,
                  jb(a.from_original),
                  a.duration_ms,
-                 a.params.field_smoothness,
+                 Num(a.params.field_smoothness).s,
                  a.params.curvature_smooth_iters,
-                 a.params.density_gradation,
+                 Num(a.params.density_gradation).s,
                  jb(a.params.pre_remesh),
-                 a.params.target_edge_length,
+                 Num(a.params.target_edge_length).s,
                  a.params.target_quad_count);
   }
   std::fprintf(f, "%s]\n", rep.attempts_run ? "\n      " : "");
@@ -482,8 +507,8 @@ bool writeManifest(const char *path,
   std::fprintf(f, "    \"input_hole_fill_faces\": %d,\n", tg.input_hole_fill_faces);
   std::fprintf(f, "    \"thin_sampled_faces\": %d,\n", tg.thin_sampled_faces);
   std::fprintf(f, "    \"thin_paired_faces\": %d,\n", tg.thin_paired_faces);
-  std::fprintf(f, "    \"thin_area_frac\": %.9g,\n", tg.thin_area_frac);
-  std::fprintf(f, "    \"thin_thickness\": %.9g,\n", tg.thin_thickness);
+  std::fprintf(f, "    \"thin_area_frac\": %s,\n", Num(tg.thin_area_frac).s);
+  std::fprintf(f, "    \"thin_thickness\": %s,\n", Num(tg.thin_thickness).s);
   std::fprintf(f, "    \"thin_sheet\": %s\n", jb(tg.thin_sheet));
   std::fprintf(f, "  },\n");
 
@@ -496,9 +521,9 @@ bool writeManifest(const char *path,
   std::fprintf(f, "    \"verts_out\": %d,\n", pe.verts_out);
   std::fprintf(f, "    \"faces_in\": %d,\n", pe.faces_in);
   std::fprintf(f, "    \"faces_out\": %d,\n", pe.faces_out);
-  std::fprintf(f, "    \"mean_edge_in\": %.9g,\n", pe.mean_edge_in);
-  std::fprintf(f, "    \"mean_edge_out\": %.9g,\n", pe.mean_edge_out);
-  std::fprintf(f, "    \"edge_cv_in\": %.9g,\n", pe.edge_cv_in);
+  std::fprintf(f, "    \"mean_edge_in\": %s,\n", Num(pe.mean_edge_in).s);
+  std::fprintf(f, "    \"mean_edge_out\": %s,\n", Num(pe.mean_edge_out).s);
+  std::fprintf(f, "    \"edge_cv_in\": %s,\n", Num(pe.edge_cv_in).s);
   std::fprintf(f, "    \"fold90_in\": %d,\n", pe.fold90_in);
   std::fprintf(f, "    \"fold90_out\": %d,\n", pe.fold90_out);
   std::fprintf(f, "    \"fold180_in\": %d,\n", pe.fold180_in);
@@ -508,7 +533,7 @@ bool writeManifest(const char *path,
   std::fprintf(f, "    \"iters_run\": %d,\n", pe.iters_run);
   std::fprintf(f, "    \"converged\": %s,\n", jb(pe.converged));
   std::fprintf(f, "    \"coarsen_bootstrap\": %s,\n", jb(pe.coarsen_bootstrap));
-  std::fprintf(f, "    \"target_resolved\": %.9g,\n", pe.target_resolved);
+  std::fprintf(f, "    \"target_resolved\": %s,\n", Num(pe.target_resolved).s);
   std::fprintf(f, "    \"iters_resolved\": %d,\n", pe.iters_resolved);
   std::fprintf(f, "    \"bootstrap_resolved\": %d,\n", pe.bootstrap_resolved);
   std::fprintf(f, "    \"duration_ms\": %lld\n", pe.duration_ms);

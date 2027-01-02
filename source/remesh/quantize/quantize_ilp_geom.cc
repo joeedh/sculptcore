@@ -314,6 +314,27 @@ void QuantizeSolver::realizedT(
   t2y = by - ay;
 }
 
+double QuantizeSolver::sideResidual(const double *xv)
+{
+  double r = 0.0;
+  for (int s = 0; s < S; s++) {
+    double t1x, t1y, t2x, t2y;
+    realizedT(s, t1x, t1y, t2x, t2y, xv);
+    double kx = double(g.t_int[s][0]), ky = double(g.t_int[s][1]);
+    double d1 = std::sqrt((t1x - kx) * (t1x - kx) + (t1y - ky) * (t1y - ky));
+    double d2 = std::sqrt((t2x - kx) * (t2x - kx) + (t2y - ky) * (t2y - ky));
+    r = std::fmax(r, std::fmax(d1, d2));
+  }
+  return r;
+}
+
+bool QuantizeSolver::gridFeasible(const double *xv)
+{
+  // The residuals drop NaN (fmax), so test the values themselves.
+  return allFinite(xv ? xv : x.data(), N) && sideResidual(xv) < params.integer_tol &&
+         coneResidual(xv) < params.integer_tol;
+}
+
 // Endpoint-averaged translation of side s and its distance to the nearest
 // integer (the seam penalty makes the two endpoints agree, so the average is
 // the well-defined per-edge translation).

@@ -468,7 +468,7 @@ static mesh::Mesh *quadRemeshAttempt(mesh::Mesh &input,
     qs = computeQuantization(*work, qp);
   }
   if (report) {
-    report->quantize = StageStatus::Ok;
+    report->quantize = qs.solved ? StageStatus::Ok : StageStatus::Failed;
     report->parametrization_folds = qs.parametrization_folds;
     report->min_jacobian = qs.min_jacobian;
     report->quantize_feasible = qs.feasible;

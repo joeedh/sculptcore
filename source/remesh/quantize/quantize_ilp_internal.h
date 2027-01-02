@@ -113,6 +113,16 @@ inline void addBlock(std::vector<Eigen::Triplet<double>> &trips,
   trips.emplace_back(2 * rcl + 1, 2 * ccl + 1, m.d * scale);
 }
 
+inline bool allFinite(const double *v, int n)
+{
+  for (int i = 0; i < n; i++) {
+    if (!std::isfinite(v[i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
 using Clock = std::chrono::steady_clock;
 inline double msSince(Clock::time_point t0)
 {
@@ -416,6 +426,10 @@ struct QuantizeSolver {
 #endif
   bool solveAll(bool fullRefactor);
   bool solveRhs();
+#ifdef WASM
+  /** Solves the kept factor for bcur into x. x keeps its value when that fails. */
+  bool solveKept();
+#endif
   bool solveBatch(Eigen::MatrixXd &B);
   void probeRhs(Eigen::VectorXd &out);
   /** Re-solves after a round that locked the sides newLocks and the lock-set
@@ -479,6 +493,12 @@ struct QuantizeSolver {
   /** Max distance from Z^2 over the locked cones' corner classes, read from xv
    * (x when null). */
   double coneResidual(const double *xv = nullptr) const;
+  /** Max distance of a side's two realized translations from its integer, read
+   * from xv (x when null). */
+  double sideResidual(const double *xv = nullptr);
+  /** True when xv (x when null) is finite and puts every side and every locked
+   * cone within params.integer_tol of its integer. */
+  bool gridFeasible(const double *xv = nullptr);
   /** Fills the cone_gap_* stats from the current x. */
   void measureConeGap();
   /** Counts locked cone pairs within two hops on the same or an adjacent

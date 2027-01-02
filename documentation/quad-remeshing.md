@@ -94,6 +94,13 @@ it before touching the rounding loop. The moving parts:
   reach integrality (`feasible=false`) — it is never the quality default. A
   third, exact tier (CoMISo's Gurobi/CPLEX slot) is deliberately unbuilt; the
   enum comment in `quantize_ilp.h` documents the slot.
+- **Fold repair keeps the grid.** The injectivity stiffening (`inj_iters`) raises the
+  weight of folded patches by up to 100. The locks are penalties, so a stiffer patch
+  also pulls the grid off its integers. A result is kept only when it has fewer folds
+  and every side and locked cone is within `integer_tol`.
+- **Failed solves.** A solution with a NaN or an infinity counts as a failed solve. The
+  run keeps its last finite solution and reports `solved = false`, `feasible = false` and the
+  `quantize` stage as failed.
 - **Field-clamped ARAP untangle.** When the seamless solve's fold fraction
   exceeds `untangle_fold_threshold` the solver enters an ARAP retarget
   continuation (`rot_all`): each face targets the nearest rotation to its
@@ -468,6 +475,7 @@ time), `duration_ms`, and the blocks:
   manifest-only, never in `metrics.csv`), an `extract` sub-block with the
   `ExtractStats` counters (`remesh/extract/quad_extract.h`), and a `stages`
   map of per-stage status (`copy`/`triage`/.../`reproject` → `ok`/`failed`/`skipped`).
+  A number that is not finite is written as `null`.
   The `quantize` sub-block also records the cut-graph experiment settings and
   results: `cut_mode`, `cut_seed`, `stopped_after`, `param_folds`, `min_jacobian`
   and the cone-gap counters `cone_gap_n`, `cone_gap_over_quarter`, `cone_gap_max`,
