@@ -151,7 +151,7 @@ Cross field (M1/M2 + Tiers 2/4/5/7):
 | `curvature_smooth_iters` | `0` | Tier 2a: Jacobi-diffusion sweeps on the shape operator before eigendecomposition |
 | `curvature_smooth_lambda` | `0.5` | Tier 2a: per-sweep blend `0..1` |
 | `field_smoothness`    | `1.0` | Tier 4: per-edge smoothness weight of the field solve |
-| `curvature_weight`    | `1.0` | Tier 4: soft curvature-alignment scale (the other half of the tradeoff) |
+| `curvature_weight`    | `1.0` | Tier 4: soft curvature-alignment scale (the other half of the tradeoff). Measured as 30 to 100 times too strong on sculpts, see [`research/quad-remesh-cone-origins.md`](research/quad-remesh-cone-origins.md) |
 | `singularity_cancel`  | `true` | Tier 5: annihilate opposite-index pole pairs the output lattice can't represent |
 | `singularity_cancel_max_sep` | `1.5` | Tier 5: pair gate, quad-edge lengths (geodesic) |
 

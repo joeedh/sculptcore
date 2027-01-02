@@ -134,6 +134,11 @@ closure was exact on every run.
 
 ## B. Fewer cones, or cones spaced at least a cell apart
 
+Update, 2027-01-02: the curvature weight and the crease pins cause most of the extra cones. Lowering
+the weight to 0.03 and removing the pins brings two sculpts to the artist's count. Measurements are in
+[`quad-remesh-cone-origins.md`](../research/quad-remesh-cone-origins.md), which should be read
+before starting any item in this section.
+
 The field is solved on a mesh about half the output quad edge L, so it resolves
 detail the lattice cannot represent. Each such detail becomes a cone or a
 cluster. These items attack that at the source. All of them keep M5, so the
