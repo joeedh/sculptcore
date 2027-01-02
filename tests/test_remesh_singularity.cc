@@ -18,6 +18,14 @@
 //  - Determinism: two identical planted grids cancel to identical θ / stats.
 //  - Non-manifold neighbour: a vertex next to a non-manifold edge gets no
 //    index, so re-solving around it does not roll back the round.
+//
+// keep_targets (the re-solve keeps the pull toward the field's targets):
+//  - Turned field: a cylinder field turned by 10 degrees returns to the targets.
+//  - Creases: pinned faces of a rotated cube stay aligned and no index moves.
+//  - Energy: it falls with every step.
+//  - Stroke: a pair cancels although the shortest path between its poles runs
+//    between pinned faces.
+//  - Determinism: two identical runs give identical angles.
 #include "test_util.h"
 
 #include "litestl/math/vector.h"
@@ -27,6 +35,7 @@
 #include "mesh/mesh.h"
 #include "mesh/mesh_shapes.h"
 #include "mesh/utils/triangulate.h"
+#include "remesh/field/constraints.h"
 #include "remesh/field/cross_field.h"
 #include "remesh/field/singularity_adjust.h"
 
@@ -46,6 +55,7 @@ test_init;
 
 using namespace sculptcore;
 using namespace sculptcore::mesh;
+using litestl::math::float2;
 using litestl::math::float3;
 using litestl::util::Vector;
 
@@ -544,6 +554,228 @@ void testCancelNonManifoldNeighbour()
   litestl::alloc::Delete<Mesh>(g);
 }
 
+constexpr double DEG = 3.14159265358979323846 / 180.0;
+
+Mesh *makeTurnedCylinder()
+{
+  Mesh *m = mesh::makeCylinder(32, 20, 0.5f, 2.0f, false);
+  m->thawTopo();
+  mesh::triangulateMesh(*m);
+  remesh::CrossFieldParams p;
+  p.use_sharp_features = false; // only the curvature may turn the field back
+  remesh::computeCrossField(*m, p);
+  BuiltinAttr<float, ".remesh.f.theta", AttrFlag::TEMP> theta;
+  theta.ensure(m->f.attrs);
+  for (int f : m->f) {
+    theta[f] = theta[f] + float(10.0 * DEG);
+  }
+  return m;
+}
+
+/** A cylinder field that is turned as a whole returns to the curvature, because
+ * only the targets can tell the two fields apart. */
+void testKeepTurnsBack()
+{
+  Mesh *m = makeTurnedCylinder();
+  double before = remesh::measureFieldTargets(*m).agreement;
+  remesh::SingularityAdjustParams sap;
+  sap.keep_targets = true;
+  remesh::SingularityAdjustStats st = remesh::adjustSingularities(*m, sap);
+  double after = remesh::measureFieldTargets(*m).agreement;
+  fprintf(stderr,
+          "[keep_turned] agreement %.5f -> %.5f steps=%d energy %.5f -> %.5f sing=%d\n",
+          before,
+          after,
+          st.target_steps,
+          st.energy_before,
+          st.energy_after,
+          st.num_singularities);
+  TASSERT(before < 0.8);
+  TASSERT(after > 0.999);
+  TASSERT(st.target_steps > 1 && st.target_steps < sap.max_target_steps);
+  TASSERT(st.num_singularities == 0);
+  litestl::alloc::Delete<Mesh>(m);
+}
+
+/** Capping the iteration at 1, 2, 3, ... steps gives a falling energy. */
+void testKeepEnergyFalls()
+{
+  double last = 0.0;
+  for (int steps = 1; steps <= 8; steps++) {
+    Mesh *m = makeTurnedCylinder();
+    injectPhaseNoise(*m, 0.3f, 99u);
+    remesh::SingularityAdjustParams sap;
+    sap.keep_targets = true;
+    sap.max_target_steps = steps;
+    remesh::SingularityAdjustStats st = remesh::adjustSingularities(*m, sap);
+    if (steps == 1) {
+      last = st.energy_before;
+    }
+    fprintf(stderr, "[keep_energy] steps=%d energy=%.9f\n", steps, st.energy_after);
+    TASSERT(st.energy_after <= last + 1e-9 * (1.0 + std::fabs(last)));
+    last = st.energy_after;
+    litestl::alloc::Delete<Mesh>(m);
+  }
+}
+
+/** Largest angle in degrees between the field and the targets of pinned faces. */
+double worstPinError(Mesh &m, int &pinned)
+{
+  BuiltinAttr<float, ".remesh.f.theta", AttrFlag::TEMP> theta;
+  BuiltinAttr<float3, ".remesh.f.field_target", AttrFlag::TEMP> target;
+  BuiltinAttr<float2, ".remesh.f.field_pull", AttrFlag::TEMP> pull;
+  theta.ensure(m.f.attrs);
+  target.ensure(m.f.attrs);
+  pull.ensure(m.f.attrs);
+  double worst = 0.0;
+  pinned = 0;
+  for (int f : m.f) {
+    if (pull[f][1] > 0.0f) {
+      double a = 4.0 * double(theta[f]);
+      double c = std::cos(a) * target[f][0] + std::sin(a) * target[f][1];
+      worst = std::fmax(worst, std::acos(std::fmin(1.0, std::fmax(-1.0, c))) / 4.0);
+      pinned++;
+    }
+  }
+  return worst / DEG;
+}
+
+/** The pinned faces along a cube's creases stay with their edges. Without the
+ * targets the re-solve turns them by tens of degrees. */
+void testKeepCreases()
+{
+  for (int keep = 0; keep < 2; keep++) {
+    Mesh *m = mesh::createCube(12);
+    m->thawTopo();
+    mesh::triangulateMesh(*m);
+    const double a = 30.0 * DEG, b = 20.0 * DEG;
+    for (int v : m->v) {
+      float3 p = m->v.co[v];
+      double x = std::cos(a) * p[0] - std::sin(a) * p[1];
+      double y = std::sin(a) * p[0] + std::cos(a) * p[1];
+      double z = std::sin(b) * y + std::cos(b) * p[2];
+      m->v.co[v] =
+          float3(float(x), float(std::cos(b) * y - std::sin(b) * p[2]), float(z));
+    }
+    remesh::CrossFieldParams p;
+    remesh::computeCrossField(*m, p);
+    BuiltinAttr<short, ".remesh.v.pole_index", AttrFlag::TEMP> pole;
+    pole.ensure(m->v.attrs);
+    Vector<short> before;
+    before.resize(m->v.capacity());
+    for (int v : m->v) {
+      before[v] = pole[v];
+    }
+    remesh::SingularityAdjustParams sap;
+    sap.keep_targets = keep != 0;
+    remesh::SingularityAdjustStats st = remesh::adjustSingularities(*m, sap);
+    int moved = 0, pinned = 0;
+    for (int v : m->v) {
+      moved += pole[v] != before[v] ? 1 : 0;
+    }
+    double worst = worstPinError(*m, pinned);
+    fprintf(stderr,
+            "[keep_creases] keep=%d pinned=%d worst=%.2f deg moved=%d sing=%d steps=%d\n",
+            keep,
+            pinned,
+            worst,
+            moved,
+            st.num_singularities,
+            st.target_steps);
+    TASSERT(pinned > 0);
+    TASSERT(st.index_sum == 8);
+    if (keep) {
+      TASSERT(worst < 4.0);
+      TASSERT(moved == 0);
+    } else {
+      TASSERT(worst > 4.0);
+    }
+    litestl::alloc::Delete<Mesh>(m);
+  }
+}
+
+/** The planted grid with a pair at (-0.1, 1/30) and (0.1, 1/30), and a 45 degree
+ * stroke on both faces of the middle edge of the straight path between them. The
+ * planted field is at 45 degrees there, so the stroke agrees with it. */
+Mesh *makeStrokedPair()
+{
+  Mesh *g = mesh::makeGrid(16, 16, 1.0f);
+  g->thawTopo();
+  mesh::triangulateMesh(*g);
+  const double t = 1.0 / 30.0;
+  BuiltinAttr<float3, ".remesh.f.stroke_dir"> stroke;
+  stroke.ensure(g->f.attrs);
+  for (int f : g->f) {
+    stroke[f] = float3(0.0f, 0.0f, 0.0f);
+  }
+  auto at = [&](int v, double x, double y) {
+    return std::fabs(g->v.co[v][0] - x) < 1e-4 && std::fabs(g->v.co[v][1] - y) < 1e-4;
+  };
+  for (int e : g->e) {
+    int a = g->e.vs[e][0], b = g->e.vs[e][1];
+    if ((at(a, -t, t) && at(b, t, t)) || (at(a, t, t) && at(b, -t, t))) {
+      int c1 = g->e.c[e];
+      int c2 = g->c.radial_next[c1];
+      stroke[g->l.f[g->c.l[c1]]] = float3(1.0f, 1.0f, 0.0f);
+      stroke[g->l.f[g->c.l[c2]]] = float3(1.0f, 1.0f, 0.0f);
+    }
+  }
+  remesh::CrossFieldParams p;
+  p.use_curvature = false;
+  p.use_sharp_features = false;
+  Vector<remesh::FaceConstraint> cons;
+  remesh::gatherConstraints(*g, p, cons);
+  plantPairField(*g, -0.1, t, 0.1, t);
+  return g;
+}
+
+void testKeepCancelsBesideStroke()
+{
+  Vector<float> first;
+  for (int run = 0; run < 2; run++) {
+    Mesh *g = makeStrokedPair();
+    remesh::SingularityAdjustParams sap;
+    sap.keep_targets = true;
+    remesh::SingularityAdjustStats ast = remesh::adjustSingularities(*g, sap);
+    remesh::SingularityCancelParams scp;
+    scp.target_edge_length = 0.3f;
+    scp.keep_targets = true;
+    remesh::SingularityCancelStats cs = remesh::cancelSingularityPairs(*g, scp);
+    int pinned = 0;
+    double worst = worstPinError(*g, pinned);
+    fprintf(stderr,
+            "[keep_stroke] sing=%d attempted=%d cancelled=%d reverted=%d sing=%d "
+            "pinned=%d worst=%.2f deg\n",
+            ast.num_singularities,
+            cs.attempted_pairs,
+            cs.cancelled_pairs,
+            cs.reverted_rounds,
+            cs.num_singularities,
+            pinned,
+            worst);
+    TASSERT(ast.num_singularities == 2);
+    TASSERT(pinned == 2);
+    TASSERT(cs.cancelled_pairs == 1);
+    TASSERT(cs.reverted_rounds == 0);
+    TASSERT(cs.num_singularities == 0);
+    TASSERT(worst < 4.0);
+
+    BuiltinAttr<float, ".remesh.f.theta", AttrFlag::TEMP> theta;
+    theta.ensure(g->f.attrs);
+    bool same = true;
+    int i = 0;
+    for (int f : g->f) {
+      if (run == 0) {
+        first.append(theta[f]);
+      } else {
+        same = same && first[i++] == theta[f];
+      }
+    }
+    TASSERT(same);
+    litestl::alloc::Delete<Mesh>(g);
+  }
+}
+
 } // namespace
 
 int main()
@@ -557,5 +789,9 @@ int main()
   testCancelPinnedSkip();
   testCancelDeterminism();
   testCancelNonManifoldNeighbour();
+  testKeepTurnsBack();
+  testKeepEnergyFalls();
+  testKeepCreases();
+  testKeepCancelsBesideStroke();
   return retval;
 }

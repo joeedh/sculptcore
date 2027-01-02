@@ -20,6 +20,7 @@
 
 namespace sculptcore::remesh {
 
+using litestl::math::float2;
 using litestl::math::float3;
 using litestl::util::Vector;
 using sculptcore::mesh::AttrFlag;
@@ -100,12 +101,19 @@ struct PhaseSolveResult {
   int num_singularities = 0;
   long index_sum = 0;
   bool solved = false;
+  int target_steps = 0;
+  double energy_before = 0.0, energy_after = 0.0;
 };
 
 /* Fixed-period smoothest-phase Poisson re-solve; optional per-edge period
  * deltas (period flips) are added to the implied periods before assembly.
+ * target_steps > 0 also keeps the pulls of .remesh.f.field_pull and caps the
+ * iteration that this needs.
  * Rewrites .remesh.f.theta / .remesh.e.period / .remesh.v.pole_index. */
-PhaseSolveResult solvePhaseField(Mesh &m, double gauge_eps, const Vector<int> *edge_delta)
+PhaseSolveResult solvePhaseField(Mesh &m,
+                                 double gauge_eps,
+                                 int target_steps,
+                                 const Vector<int> *edge_delta)
 {
   using cd = std::complex<double>;
   PhaseSolveResult res;
@@ -137,6 +145,7 @@ PhaseSolveResult solvePhaseField(Mesh &m, double gauge_eps, const Vector<int> *e
   // Laplacian (constant); a tiny Tikhonov shift fixes its constant null space.
   std::vector<Eigen::Triplet<double>> trips;
   Eigen::VectorXd d = Eigen::VectorXd::Zero(N);
+  double c2 = 0.0; // sum of c_e^2, the constant of the smoothness energy
   for (int e : m.e) {
     int fa, fb;
     if (!interiorEdge(m, e, fa, fb)) {
@@ -157,9 +166,30 @@ PhaseSolveResult solvePhaseField(Mesh &m, double gauge_eps, const Vector<int> *e
     trips.emplace_back(ib, ia, -1.0);
     d[ia] -= c_e;
     d[ib] += c_e;
+    c2 += c_e * c_e;
   }
   for (int i = 0; i < N; i++) {
     trips.emplace_back(i, i, gauge_eps);
+  }
+
+  const bool keep =
+      target_steps > 0 &&
+      m.f.attrs.has(AttrType::FLOAT3, litestl::util::string(".remesh.f.field_target")) &&
+      m.f.attrs.has(AttrType::FLOAT2, litestl::util::string(".remesh.f.field_pull"));
+  Eigen::ArrayXd w, t;
+  if (keep) {
+    BuiltinAttr<float3, ".remesh.f.field_target", AttrFlag::TEMP> target;
+    BuiltinAttr<float2, ".remesh.f.field_pull", AttrFlag::TEMP> pull;
+    target.ensure(m.f.attrs);
+    pull.ensure(m.f.attrs);
+    w = Eigen::ArrayXd::Zero(N);
+    t = Eigen::ArrayXd::Zero(N);
+    for (int f : m.f) {
+      int i = f2i[f];
+      w[i] = double(pull[f][0]);
+      t[i] = std::atan2(double(target[f][1]), double(target[f][0])) / 4.0;
+      trips.emplace_back(i, i, w[i]);
+    }
   }
 
   Eigen::SparseMatrix<double> L(N, N);
@@ -169,7 +199,36 @@ PhaseSolveResult solvePhaseField(Mesh &m, double gauge_eps, const Vector<int> *e
   Eigen::SimplicialLDLT<Eigen::SparseMatrix<double>> solver;
   solver.compute(L);
   Eigen::VectorXd x = Eigen::VectorXd::Zero(N);
-  if (solver.info() == Eigen::Success) {
+  if (solver.info() == Eigen::Success && keep) {
+    for (int f : m.f) {
+      x[f2i[f]] = double(theta[f]);
+    }
+    // Sum of (x_b - x_a - c_e)^2 + eps x^2 + w (1 - cos 4(x - t)) / 8. L holds the
+    // pulls too, so they are taken out of its quadratic form.
+    auto energy = [&](const Eigen::VectorXd &v) {
+      double lin = v.dot(L * v) - (w * v.array().square()).sum() - 2.0 * d.dot(v) + c2;
+      return lin + (w * (1.0 - (4.0 * (v.array() - t)).cos())).sum() / 8.0;
+    };
+    res.energy_before = energy(x);
+    // Each step minimizes a quadratic that touches the energy at x and lies above
+    // it everywhere, so the energy cannot rise.
+    for (int step = 0; step < target_steps; step++) {
+      Eigen::VectorXd rhs =
+          d + (w * (x.array() - (4.0 * (x.array() - t)).sin() / 4.0)).matrix();
+      Eigen::VectorXd y = solver.solve(rhs);
+      if (!y.allFinite()) {
+        break;
+      }
+      double change = (y - x).cwiseAbs().maxCoeff();
+      x = y;
+      res.target_steps++;
+      res.solved = true;
+      if (change < 1e-3) {
+        break;
+      }
+    }
+    res.energy_after = energy(x);
+  } else if (solver.info() == Eigen::Success) {
     x = solver.solve(d);
     res.solved = true;
   }
@@ -421,10 +480,17 @@ SingularityAdjustStats adjustSingularities(Mesh &m, const SingularityAdjustParam
   }
   stats.curl_before = crossFieldCurl(m);
 
-  PhaseSolveResult res = solvePhaseField(m, double(params.gauge_eps), nullptr);
+  PhaseSolveResult res =
+      solvePhaseField(m,
+                      double(params.gauge_eps),
+                      params.keep_targets ? params.max_target_steps : 0,
+                      nullptr);
   stats.num_faces = res.num_faces;
   stats.num_singularities = res.num_singularities;
   stats.index_sum = int(res.index_sum);
+  stats.target_steps = res.target_steps;
+  stats.energy_before = res.energy_before;
+  stats.energy_after = res.energy_after;
   if (res.num_faces == 0) {
     stats.curl_after = stats.curl_before;
     return stats;
@@ -447,6 +513,8 @@ SingularityCancelStats cancelSingularityPairs(Mesh &m,
     SingularityAdjustParams ap;
     ap.gauge_eps = params.gauge_eps;
     ap.seed = params.seed;
+    ap.keep_targets = params.keep_targets;
+    ap.max_target_steps = params.max_target_steps;
     adjustSingularities(m, ap);
   } else {
     m.recalc_normals();
@@ -508,6 +576,13 @@ SingularityCancelStats cancelSingularityPairs(Mesh &m,
   for (int v : m.v) {
     v_ok[v] = m.v.e[v] != ELEM_NONE;
   }
+  const bool keep_pins =
+      params.keep_targets &&
+      m.f.attrs.has(AttrType::FLOAT2, litestl::util::string(".remesh.f.field_pull"));
+  BuiltinAttr<float2, ".remesh.f.field_pull", AttrFlag::TEMP> pull;
+  if (keep_pins) {
+    pull.ensure(m.f.attrs);
+  }
   for (int e : m.e) {
     int fa, fb;
     bool ok = interiorEdge(m, e, fa, fb);
@@ -519,6 +594,8 @@ SingularityCancelStats cancelSingularityPairs(Mesh &m,
     if (!ok) {
       v_ok[m.e.vs[e][0]] = false;
       v_ok[m.e.vs[e][1]] = false;
+    } else if (keep_pins && pull[fa][1] > 0.0f && pull[fb][1] > 0.0f) {
+      e_ok[e] = false; // both faces are pinned, so the quarter turn would return
     }
   }
 
@@ -719,7 +796,11 @@ SingularityCancelStats cancelSingularityPairs(Mesh &m,
       pole_snap[v] = pole[v];
     }
 
-    PhaseSolveResult res = solvePhaseField(m, double(params.gauge_eps), &edge_delta);
+    PhaseSolveResult res =
+        solvePhaseField(m,
+                        double(params.gauge_eps),
+                        params.keep_targets ? params.max_target_steps : 0,
+                        &edge_delta);
 
     int new_sing = 0;
     long new_isum = 0;

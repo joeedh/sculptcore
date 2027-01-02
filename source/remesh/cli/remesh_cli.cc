@@ -204,7 +204,8 @@ void usage()
       "  --cone-lock-plus2 <0|1> also lock index +2 cones (default 0)\n"
       "  --quant-eliminate <0|1> M5 eliminates the closure rows and rounds only cone\n"
       "                          positions and free cycles (default 0)\n"
-      "  --cut-mode <0..4>       cut-graph tree: 0 DFS (default), 1 BFS, 2 shuffled DFS,\n"
+      "  --cut-mode <0..4>       cut-graph tree: 0 DFS (default), 1 BFS, 2 shuffled "
+      "DFS,\n"
       "                          3 random tree, 4 field-weighted tree\n"
       "  --cut-seed <uint>       seed for cut modes 2-4 (default 1)\n"
       "  --quant-stop <0..3>     measurement only: stop after 1 seamless solve, 2 ARAP\n"
@@ -227,6 +228,8 @@ void usage()
       "  --curvature-smooth-lambda <f>    per-sweep blend 0..1 (default 0.5)\n"
       "  --field-smoothness <f>   cross-field smoothness weight (default 1)\n"
       "  --curvature-weight <f>   soft curvature-alignment scale (default 1)\n"
+      "  --field-keep-targets <0|1>  keep curvature/crease pull after the field solve "
+      "(default 0)\n"
       "  --singularity-cancel <0|1>  cancel sub-resolution pole pairs (default 1)\n"
       "  --singularity-cancel-max-sep <f>  pair gate, quad-edge units "
       "(default 1.5)\n"
@@ -405,6 +408,8 @@ int main(int argc, char **argv)
       params.field_smoothness = float(std::atof(next("--field-smoothness")));
     else if (a == "--curvature-weight")
       params.curvature_weight = float(std::atof(next("--curvature-weight")));
+    else if (a == "--field-keep-targets")
+      params.field_keep_targets = toBool(next("--field-keep-targets"));
     else if (a == "--singularity-cancel")
       params.singularity_cancel = toBool(next("--singularity-cancel"));
     else if (a == "--singularity-cancel-max-sep")

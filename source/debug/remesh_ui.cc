@@ -506,6 +506,9 @@ void RemeshUi::drawPanel()
   ImGui::SliderFloat("curvature weight", &P.curvature_weight, 0.0f, 8.0f, "%.2f");
   tip("Tier 4: soft curvature-alignment scale (x local anisotropy) — the other "
       "half of the smoothness/alignment tradeoff.");
+  ImGui::Checkbox("keep field targets", &P.field_keep_targets);
+  tip("Keep the pull toward curvature, creases and strokes in the solves after "
+      "the field solve. Off lets them turn the whole field for smoothness.");
   ImGui::Checkbox("singularity cancel", &P.singularity_cancel);
   tip("Tier 5: cancel +1/-1 pole pairs closer than the gate below by flipping "
       "edge periods along the geodesic path between them, then re-solving the "

@@ -382,6 +382,8 @@ bool RemeshApp::runRemesh(std::string &err)
       argf(params.field_smoothness),
       "--curvature-weight",
       argf(params.curvature_weight),
+      "--field-keep-targets",
+      argb(params.field_keep_targets),
       "--singularity-cancel",
       argb(params.singularity_cancel),
       "--singularity-cancel-max-sep",
@@ -789,6 +791,7 @@ std::string RemeshApp::handleCommand(const std::string &line)
       << "curvature_smooth_lambda=" << params.curvature_smooth_lambda << "\n"
       << "field_smoothness=" << params.field_smoothness << "\n"
       << "curvature_weight=" << params.curvature_weight << "\n"
+      << "field_keep_targets=" << int(params.field_keep_targets) << "\n"
       << "singularity_cancel=" << (params.singularity_cancel ? 1 : 0) << "\n"
       << "singularity_cancel_max_sep=" << params.singularity_cancel_max_sep << "\n"
       << "auto_density=" << (params.auto_density ? 1 : 0) << "\n"
@@ -905,6 +908,8 @@ std::string RemeshApp::handleCommand(const std::string &line)
       params.field_smoothness = float(d);
     } else if (name == "curvature_weight") {
       params.curvature_weight = float(d);
+    } else if (name == "field_keep_targets") {
+      params.field_keep_targets = iv != 0;
     } else if (name == "singularity_cancel") {
       params.singularity_cancel = iv != 0;
     } else if (name == "singularity_cancel_max_sep") {

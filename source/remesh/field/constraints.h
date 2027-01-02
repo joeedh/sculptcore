@@ -18,6 +18,10 @@ namespace sculptcore::remesh {
 
 struct CrossFieldParams;
 
+/** Weight of a hard constraint in the field solves, on the same scale as the
+ * smoothness weight of one edge. */
+inline constexpr double kHardPinWeight = 1.0e3;
+
 /* One face's constraint. (cx, cy) is exp(i·4·φ) in the face frame; (0,0) means
  * unconstrained. is_hard faces are pinned (solver fixes c_f to the target);
  * soft faces add a quadratic data term scaled by weight. */
@@ -31,7 +35,9 @@ struct FaceConstraint {
  * constraints. Reads .remesh.f.stroke_dir (optional) and computes curvature +
  * feature tags (M1) as needed. Faces are visited via the shared faceFrame().
  * Also writes every face's (cx, cy, weight) to the temp layer
- * `.remesh.f.field_target`, with zeros where a face has no target. */
+ * `.remesh.f.field_target`, with zeros where a face has no target, and
+ * (pull, hard) to `.remesh.f.field_pull`. The pull is the face's weight times the
+ * length of its target, divided by field_smoothness. hard is 1 or 0. */
 void gatherConstraints(mesh::Mesh &m,
                        const CrossFieldParams &params,
                        litestl::util::Vector<FaceConstraint> &out);

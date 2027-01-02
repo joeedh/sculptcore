@@ -309,6 +309,7 @@ static mesh::Mesh *quadRemeshAttempt(mesh::Mesh &input,
   PROG(45, "singularity");
   SingularityAdjustParams sap;
   sap.seed = params.seed;
+  sap.keep_targets = params.field_keep_targets;
   adjustSingularities(*work, sap);
   if (report)
     report->singularity = StageStatus::Ok;
@@ -320,6 +321,7 @@ static mesh::Mesh *quadRemeshAttempt(mesh::Mesh &input,
     scp.target_edge_length = L_quad;
     scp.max_sep = params.singularity_cancel_max_sep;
     scp.seed = params.seed;
+    scp.keep_targets = params.field_keep_targets;
     SingularityCancelStats scs = cancelSingularityPairs(*work, scp);
     if (report) {
       report->cancel_attempted_pairs = scs.attempted_pairs;

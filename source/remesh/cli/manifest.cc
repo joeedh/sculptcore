@@ -165,6 +165,7 @@ bool writeManifest(const char *path,
       f, "    \"curvature_smooth_lambda\": %s,\n", Num(p.curvature_smooth_lambda).s);
   std::fprintf(f, "    \"field_smoothness\": %s,\n", Num(p.field_smoothness).s);
   std::fprintf(f, "    \"curvature_weight\": %s,\n", Num(p.curvature_weight).s);
+  std::fprintf(f, "    \"field_keep_targets\": %s,\n", jb(p.field_keep_targets));
   std::fprintf(f, "    \"singularity_cancel\": %s,\n", jb(p.singularity_cancel));
   std::fprintf(f,
                "    \"singularity_cancel_max_sep\": %s,\n",

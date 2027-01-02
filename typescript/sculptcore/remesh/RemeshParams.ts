@@ -48,6 +48,7 @@ export interface RemeshParams {
   curvature_smooth_lambda: float
   field_smoothness: float
   curvature_weight: float
+  field_keep_targets: boolean
   singularity_cancel: boolean
   singularity_cancel_max_sep: float
   auto_density: boolean

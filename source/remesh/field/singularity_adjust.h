@@ -10,6 +10,10 @@
  * solve on the face dual graph — which provably lowers the per-edge curl. See
  * documentation/plans/quad-remeshing/implementation-milestones.md (Liu et al. 2024).
  *
+ * With keep_targets the re-solve also keeps the pull toward the targets of the
+ * field solve, which makes it nonlinear. It then repeats a linear solve with one
+ * factored matrix, and no step raises the energy.
+ *
  * XXX: singularity *relocation* and same-sign *merge* (general coordinated
  * period moves) are still deferred; opposite-pair *cancellation* exists below
  * (cancelSingularityPairs) and is built on the same period-flip-along-a-path
@@ -31,6 +35,11 @@ namespace sculptcore::remesh {
 struct SingularityAdjustParams {
   float gauge_eps = 1e-6f; // Tikhonov gauge fix for the Laplacian null space
   uint32_t seed = 1u;      // reserved for future stochastic relocation
+  /** Keeps the pull toward the targets of the field solve. Off solves for the
+   * smoothest angles alone, which lets the field turn away from curvature,
+   * creases and strokes. */
+  bool keep_targets = false;
+  int max_target_steps = 20; // step cap of the keep_targets iteration
 };
 
 struct SingularityAdjustStats {
@@ -39,6 +48,9 @@ struct SingularityAdjustStats {
   int index_sum = 0;         // Σ quarter-index (== 4χ)
   double curl_before = 0.0;  // per-edge curl L2 of the input field
   double curl_after = 0.0;   // after the fixed-period Poisson re-solve
+  int target_steps = 0;      // steps of the keep_targets iteration, 0 when off
+  double energy_before = 0.0; // keep_targets energy of the input field
+  double energy_after = 0.0;  // and of the result, never higher
 };
 
 /* L2 norm of the per-edge cross-field curl (the period-reduced smoothness
@@ -72,6 +84,8 @@ struct SingularityCancelParams {
   int max_rounds = 3;              // bounded find → flip → re-solve rounds
   float gauge_eps = 1e-6f;         // Tikhonov gauge fix for the re-solves
   uint32_t seed = 1u;              // reserved (selection is deterministic)
+  bool keep_targets = false;       // as in SingularityAdjustParams
+  int max_target_steps = 20;
 };
 
 struct SingularityCancelStats {
@@ -90,6 +104,8 @@ struct SingularityCancelStats {
  * the implied periods along the shortest vertex path between the poles, then
  * re-runs the fixed-period Poisson; a round is reverted unless the index sum
  * is conserved and the singularity count strictly drops. Skips pinned poles.
+ * With keep_targets, paths avoid edges between two hard faces, because the pins
+ * would put the quarter turn back.
  * Runs adjustSingularities first when the field/pole attributes are absent. */
 SingularityCancelStats cancelSingularityPairs(mesh::Mesh &m,
                                               const SingularityCancelParams &params);

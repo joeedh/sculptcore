@@ -232,8 +232,15 @@ void gatherConstraints(Mesh &m,
 
   BuiltinAttr<float3, ".remesh.f.field_target", AttrFlag::TEMP> target;
   target.ensure(m.f.attrs);
+  BuiltinAttr<float2, ".remesh.f.field_pull", AttrFlag::TEMP> pull;
+  pull.ensure(m.f.attrs);
+  const double inv_smooth = 1.0 / std::fmax(double(params.field_smoothness), 1e-12);
   for (int f : m.f) {
-    target[f] = float3(out[f].cx, out[f].cy, out[f].weight);
+    const FaceConstraint &fc = out[f];
+    target[f] = float3(fc.cx, fc.cy, fc.weight);
+    double w = fc.is_hard ? kHardPinWeight : double(fc.weight);
+    double len = std::sqrt(double(fc.cx) * fc.cx + double(fc.cy) * fc.cy);
+    pull[f] = float2(float(w * len * inv_smooth), fc.is_hard ? 1.0f : 0.0f);
   }
 }
 

@@ -128,7 +128,6 @@ CrossFieldStats computeCrossField(Mesh &m, const CrossFieldParams &params)
 
   Eigen::VectorXcd b = Eigen::VectorXcd::Zero(N);
   const double eps_tik = 1e-8;
-  const double lambda_hard = 1.0e3;
   int num_hard = 0;
   double soft_total = 0.0;
 
@@ -137,8 +136,8 @@ CrossFieldStats computeCrossField(Mesh &m, const CrossFieldParams &params)
     trips.emplace_back(i, i, cd(eps_tik, 0.0));
     const FaceConstraint &fc = cons[f];
     if (fc.is_hard) {
-      trips.emplace_back(i, i, cd(lambda_hard, 0.0));
-      b[i] += lambda_hard * cd(fc.cx, fc.cy);
+      trips.emplace_back(i, i, cd(kHardPinWeight, 0.0));
+      b[i] += kHardPinWeight * cd(fc.cx, fc.cy);
       num_hard++;
     } else if (fc.weight > 0.0f) {
       double w = double(fc.weight);

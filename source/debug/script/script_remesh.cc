@@ -129,7 +129,7 @@ bool execRemeshVerb(Scene &scene,
   }
   if (verb == "remesh") {
     /* remesh [target=..] [target_quads=N] [curvature=1] [sharp=1]
-     *        [sharp_angle=..] [smoothness=..] [curvature_weight=..]
+     *        [sharp_angle=..] [smoothness=..] [curvature_weight=..] [keep_targets=0]
      *        [curvature_smooth_iters=..] [curvature_smooth_lambda=..]
      *        [density=0] [reproject=1] [smooth=N] [smooth_strength=..] [seed=N]
      * Replaces scene.mesh with the feature-aligned quad remesh of it. */
@@ -146,6 +146,7 @@ bool execRemeshVerb(Scene &scene,
     params.sharp_angle = getFloat(args, "sharp_angle", params.sharp_angle);
     params.field_smoothness = getFloat(args, "smoothness", params.field_smoothness);
     params.curvature_weight = getFloat(args, "curvature_weight", params.curvature_weight);
+    params.field_keep_targets = getBool(args, "keep_targets", params.field_keep_targets);
     params.curvature_smooth_iters =
         getInt(args, "curvature_smooth_iters", params.curvature_smooth_iters);
     params.curvature_smooth_lambda =
@@ -329,8 +330,8 @@ bool execRemeshVerb(Scene &scene,
   }
   if (verb == "remesh_adjust_singularities") {
     /* remesh_adjust_singularities [gauge_eps=..] [seed=..] [cancel=0|1]
-     * [target_edge_length=..] [cancel_max_sep=..] — fixed-period curl reduction
-     * (M3); runs computeCrossField first if no field is present. cancel=1 then
+     * [target_edge_length=..] [cancel_max_sep=..] [keep_targets=0|1] — fixed-period curl
+     * reduction (M3); runs computeCrossField first if no field is present. cancel=1 then
      * runs the Tier-5 pair cancellation (needs target_edge_length for its
      * geodesic gate). Prints totals and the curl before/after. */
     if (!scene.mesh) {
@@ -341,6 +342,7 @@ bool execRemeshVerb(Scene &scene,
     remesh::SingularityAdjustParams sap;
     sap.gauge_eps = getFloat(args, "gauge_eps", sap.gauge_eps);
     sap.seed = (uint32_t)getInt(args, "seed", (int)sap.seed);
+    sap.keep_targets = getBool(args, "keep_targets", sap.keep_targets);
     remesh::SingularityAdjustStats st = remesh::adjustSingularities(m, sap);
     long chi = long(m.v.count) - long(m.e.count) + long(m.f.count);
     std::printf("[remesh_adjust_singularities] faces=%d singularities=%d "
@@ -358,6 +360,7 @@ bool execRemeshVerb(Scene &scene,
       scp.max_sep = getFloat(args, "cancel_max_sep", scp.max_sep);
       scp.gauge_eps = sap.gauge_eps;
       scp.seed = sap.seed;
+      scp.keep_targets = sap.keep_targets;
       remesh::SingularityCancelStats cs = remesh::cancelSingularityPairs(m, scp);
       std::printf("[remesh_cancel_pairs] rounds=%d attempted=%d cancelled=%d "
                   "reverted=%d singularities=%d index_sum=%d curl_after=%.6f\n",

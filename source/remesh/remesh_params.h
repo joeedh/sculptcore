@@ -152,6 +152,9 @@ struct RemeshParams {
   /* Tier 4: soft curvature-alignment scale (x local anisotropy) — the other
    * half of the smoothness/alignment tradeoff. */
   float curvature_weight = 1.0f;
+  /** Keeps the pull toward curvature, creases and strokes in the solves that follow
+   * the field solve. Off lets those solves turn the whole field for smoothness. */
+  bool field_keep_targets = false;
 
   /* Tier 5: after the M3 re-solve, annihilate opposite-index singularity pairs
    * closer than singularity_cancel_max_sep quad-edge-lengths (geodesic) — noise

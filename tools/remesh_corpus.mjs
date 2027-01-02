@@ -117,6 +117,7 @@ function parseArgs(argv) {
     else if (k === '--cone-lock-plus2') a.coneLockPlus2 = next() !== '0'
     else if (k === '--quant-eliminate') a.quantEliminate = next() !== '0'
     else if (k === '--cap-odd') a.capOdd = next() !== '0'
+    else if (k === '--field-keep-targets') a.fieldKeepTargets = next() !== '0'
     else if (k === '--singularity-cancel-max-sep') a.cancelMaxSep = parseFloat(next())
     else if (k === '--preset') a.preset = next()
     else if (k === '--list') a.list = true
@@ -159,6 +160,7 @@ function usage() {
   --inj-iters <int>                M5 injectivity stiffening rounds (-1 = default)
   --seam-relax-iters <int>         M5 Tier-1b seam relaxation rounds (-1 = default)
   --local-untangle-iters <int>     M5 Tier-3 local untangle steps (-1 = default)
+  --field-keep-targets <0|1>       keep curvature/crease pull after the field solve
   --cone-lattice <0|1>             M5 cone locks to Z^2 (quad-cone-lattice plan)
   --cone-lock-plus2 <0|1>          also lock index +2 cones
   --quant-eliminate <0|1>          M5 closure elimination (round free unknowns only)
@@ -392,6 +394,7 @@ async function main() {
   if (args.injIters != null) globalParams['inj-iters'] = args.injIters
   if (args.seamRelaxIters != null) globalParams['seam-relax-iters'] = args.seamRelaxIters
   if (args.localUntangleIters != null) globalParams['local-untangle-iters'] = args.localUntangleIters
+  if (args.fieldKeepTargets != null) globalParams['field-keep-targets'] = args.fieldKeepTargets ? 1 : 0
   if (args.coneLattice != null) globalParams['cone-lattice'] = args.coneLattice ? 1 : 0
   if (args.coneLockPlus2 != null) globalParams['cone-lock-plus2'] = args.coneLockPlus2 ? 1 : 0
   if (args.quantEliminate != null) globalParams['quant-eliminate'] = args.quantEliminate ? 1 : 0
