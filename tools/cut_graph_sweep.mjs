@@ -65,7 +65,8 @@ function findCli() {
 
 const cli = findCli()
 const corpus = JSON.parse(fs.readFileSync(path.join(root, 'tests/corpus/corpus.json'), 'utf-8'))
-let assets = corpus.assets.filter((a) => a.available !== false && (!args.assets || args.assets.includes(a.name)))
+// Entries with a generated or rotated input are left to the corpus runner.
+let assets = corpus.assets.filter((a) => a.available !== false && !a.shape && !a.rotate && (!args.assets || args.assets.includes(a.name)))
 if (args.input) {
   // One ad-hoc asset that borrows the params of an existing corpus entry.
   const like = corpus.assets.find((a) => a.name === args.like)

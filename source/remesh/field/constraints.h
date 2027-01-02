@@ -29,9 +29,21 @@ struct FaceConstraint {
 
 /* Fill `out` (indexed by face id, sized to m.f.capacity()) with per-face
  * constraints. Reads .remesh.f.stroke_dir (optional) and computes curvature +
- * feature tags (M1) as needed. Faces are visited via the shared faceFrame(). */
+ * feature tags (M1) as needed. Faces are visited via the shared faceFrame().
+ * Also writes every face's (cx, cy, weight) to the temp layer
+ * `.remesh.f.field_target`, with zeros where a face has no target. */
 void gatherConstraints(mesh::Mesh &m,
                        const CrossFieldParams &params,
                        litestl::util::Vector<FaceConstraint> &out);
+
+/** How well `.remesh.f.theta` follows the targets in `.remesh.f.field_target`. */
+struct FieldTargetStats {
+  double agreement = 0.0; // weighted mean of cos 4(theta - target), in [-1, 1]
+  double weight = 0.0;    // sum of face area times target weight
+};
+
+/** Measures the current field against the targets of the last gatherConstraints
+ * call on @p m. Returns zeros when either layer is missing. */
+FieldTargetStats measureFieldTargets(mesh::Mesh &m);
 
 } // namespace sculptcore::remesh

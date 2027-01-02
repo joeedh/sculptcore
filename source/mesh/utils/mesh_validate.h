@@ -4,6 +4,7 @@
 #include "litestl/math/geom.h"
 #include "litestl/util/vector.h"
 
+#include <algorithm>
 #include <cfloat>
 #include <cmath>
 #include <string>
@@ -95,6 +96,22 @@ struct RemeshReport {
   // fills it; -1 = unset (no boundary on one side, or not computed).
   float boundary_dev_mean = -1.0f;
   float boundary_dev_max = -1.0f;
+
+  // Comparison with the input surface and with an optional reference quad mesh
+  // (mesh_compare.h). Both need a second mesh, so the caller fills them; -1 =
+  // unset. Distances are fractions of the input's bounding-box diagonal.
+  float input_dist_mean = -1.0f;
+  float input_dist_max = -1.0f;
+  float reference_angle_mean = -1.0f;   // degrees, area-weighted
+  float reference_angle_over20 = -1.0f; // area share that is off by more than 20
+  float reference_covered = -1.0f;      // area share with a usable reference quad
+
+  // Quad strips (computeStripMetrics). Unlike the isoline fields below these
+  // also hold on a mesh that has some triangles or ngons.
+  int quad_strips = 0;
+  int longest_strip = 0; // quads, where a quad that is crossed twice counts twice
+  float longest_strip_frac = 0.0f;
+  float crossed_twice_frac = 0.0f; // share of quads one strip crosses both ways
 
   // M6 no-spiral guarantee — edge-strip (isoline) closure on the all-quad
   // output. Filled by checkIsolineClosure (auto-run from remeshValidate when the
@@ -377,6 +394,78 @@ static inline void checkIsolineClosure(Mesh &m, RemeshReport &r)
     } while (cc != c0);
   }
   r.isolines_close = r.open_isolines == 0 && r.spiral_isolines == 0;
+}
+
+/**
+ * Measures how far quad strips wind. A strip leaves a quad through the edge
+ * opposite the one it entered, and ends at a boundary, at a non-manifold edge or
+ * at a face that is not a quad. Every strip on a closed quad mesh closes, so
+ * checkIsolineClosure cannot see a spiral; its signs are a strip that is long
+ * compared with the quad count, and one that crosses the same quads twice.
+ */
+static inline void computeStripMetrics(Mesh &m, RemeshReport &r)
+{
+  using litestl::util::Vector;
+
+  const int ccap = int(m.c.capacity());
+  // Union-find over corners. A corner stands for its own edge in its own face,
+  // so each strip owns two corners per quad crossing.
+  Vector<int> uf, size;
+  uf.resize(ccap);
+  size.resize(ccap);
+  for (int i = 0; i < ccap; i++) {
+    uf[i] = i;
+    size[i] = 0;
+  }
+  auto find = [&](int x) {
+    while (uf[x] != x) {
+      uf[x] = uf[uf[x]];
+      x = uf[x];
+    }
+    return x;
+  };
+  auto unite = [&](int a, int b) { uf[find(a)] = find(b); };
+  auto isQuad = [&](int c) { return m.l.size[m.c.l[c]] == 4; };
+
+  int quads = 0;
+  for (int f : m.f) {
+    int c = m.l.c[m.f.l[f]];
+    if (!isQuad(c)) {
+      continue;
+    }
+    quads++;
+    unite(c, m.c.next[m.c.next[c]]);
+    c = m.c.next[c];
+    unite(c, m.c.next[m.c.next[c]]);
+  }
+  if (quads == 0) {
+    return;
+  }
+  for (int e : m.e) {
+    int c0 = m.e.c[e];
+    if (c0 == ELEM_NONE) {
+      continue;
+    }
+    int c1 = m.c.radial_next[c0];
+    if (c1 != c0 && m.c.radial_next[c1] == c0 && isQuad(c0) && isQuad(c1)) {
+      unite(c0, c1);
+    }
+  }
+
+  int twice = 0;
+  for (int f : m.f) {
+    int c = m.l.c[m.f.l[f]];
+    if (!isQuad(c)) {
+      continue;
+    }
+    int a = find(c), b = find(m.c.next[c]);
+    twice += a == b;
+    r.quad_strips += size[a]++ == 0;
+    r.quad_strips += size[b]++ == 0;
+    r.longest_strip = std::max(r.longest_strip, std::max(size[a], size[b]));
+  }
+  r.longest_strip_frac = float(r.longest_strip) / float(quads);
+  r.crossed_twice_frac = float(twice) / float(quads);
 }
 
 /* Tier-0 extended quality metrics (plans/quad-remeshing/filtering-tiers-0-4.md): face-
@@ -668,6 +757,7 @@ static inline RemeshReport remeshValidate(Mesh &m)
 
   computeTier0Metrics(m, r, irrFaces);
 
+  computeStripMetrics(m, r);
   checkIsolineClosure(m, r);
   return r;
 }

@@ -41,7 +41,7 @@ Vertex-group weights: `attr_weights.cc/.h` (`WeightsRef`, the reference discipli
 Serialization: `mesh_serialize.cc/.h` — versioned lz4hc blobs, with a migration chain.
 ID map: `idmap.cc/.h`.
 Bindings: `bindings.cc/.h` — module-level `registerBindings(BindingManager&)`.
-Utils: `utils/triangulate.h`, `utils/delaunay.h`, `utils/edge_collapse.h`.
+Utils: `utils/triangulate.h`, `utils/delaunay.h`, `utils/edge_collapse.h`, `utils/mesh_validate.h` (quality report), `utils/mesh_compare.h` (surface distance and edge-direction error between two meshes).
 GPU bridge: `gpu/mesh_drawbatch.cc/.h` — builds a `sculptcore::gpu::DrawBatch` from a mesh.
 C API: `c-api/mesh_c_api.cc/.h` — external surface for WASM/JS.
 

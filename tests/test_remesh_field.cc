@@ -13,6 +13,7 @@
 #include "mesh/mesh.h"
 #include "mesh/mesh_shapes.h"
 #include "mesh/utils/triangulate.h"
+#include "remesh/field/constraints.h"
 #include "remesh/field/cross_field.h"
 
 #include <cmath>
@@ -194,6 +195,39 @@ void testStrokeAlignment()
   litestl::alloc::Delete<Mesh>(grid);
 }
 
+// A torus' field follows its curvature closely. Turning every face by 45 degrees
+// has to flip the sign of the agreement and leave its weight alone.
+void testFieldTargets()
+{
+  Mesh *torus = mesh::makeTorus(48, 32, 1.0f, 0.35f);
+  torus->thawTopo();
+  mesh::triangulateMesh(*torus);
+
+  TASSERT(remesh::measureFieldTargets(*torus).weight == 0.0); // no layers yet
+  remesh::CrossFieldParams p;
+  remesh::computeCrossField(*torus, p);
+  remesh::FieldTargetStats st = remesh::measureFieldTargets(*torus);
+  fprintf(stderr, "[targets] agreement=%g weight=%g\n", st.agreement, st.weight);
+  TASSERT(st.agreement > 0.95 && st.agreement <= 1.0 + 1e-6);
+  TASSERT(st.weight > 0.0);
+
+  BuiltinAttr<float, ".remesh.f.theta", AttrFlag::TEMP> theta;
+  theta.ensure(torus->f.attrs);
+  for (int f : torus->f) {
+    theta[f] = theta[f] + 0.7853981633974483f;
+  }
+  remesh::FieldTargetStats flipped = remesh::measureFieldTargets(*torus);
+  TASSERT(std::fabs(flipped.agreement + st.agreement) < 1e-5);
+  TASSERT(flipped.weight == st.weight);
+
+  // The layer is rewritten in full: without targets it has to read as empty.
+  p.use_curvature = false;
+  p.use_sharp_features = false;
+  remesh::computeCrossField(*torus, p);
+  TASSERT(remesh::measureFieldTargets(*torus).weight == 0.0);
+  litestl::alloc::Delete<Mesh>(torus);
+}
+
 } // namespace
 
 int main()
@@ -202,5 +236,6 @@ int main()
   testSphereField();
   testSmoothnessSweep();
   testStrokeAlignment();
+  testFieldTargets();
   return retval;
 }

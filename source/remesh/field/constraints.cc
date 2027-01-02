@@ -5,6 +5,7 @@
 
 #include "mesh/attribute_builtin.h"
 #include "mesh/mesh.h"
+#include "mesh/utils/mesh_validate.h"
 
 #include "litestl/math/vector.h"
 #include "litestl/util/string.h"
@@ -228,6 +229,37 @@ void gatherConstraints(Mesh &m,
       }
     }
   }
+
+  BuiltinAttr<float3, ".remesh.f.field_target", AttrFlag::TEMP> target;
+  target.ensure(m.f.attrs);
+  for (int f : m.f) {
+    target[f] = float3(out[f].cx, out[f].cy, out[f].weight);
+  }
+}
+
+FieldTargetStats measureFieldTargets(Mesh &m)
+{
+  FieldTargetStats st;
+  if (!m.f.attrs.has(AttrType::FLOAT3, litestl::util::string(".remesh.f.field_target")) ||
+      !m.f.attrs.has(AttrType::FLOAT, litestl::util::string(".remesh.f.theta")))
+  {
+    return st;
+  }
+  BuiltinAttr<float3, ".remesh.f.field_target", AttrFlag::TEMP> target;
+  BuiltinAttr<float, ".remesh.f.theta", AttrFlag::TEMP> theta;
+  target.ensure(m.f.attrs);
+  theta.ensure(m.f.attrs);
+
+  double sum = 0.0;
+  for (int f : m.f) {
+    float3 t = target[f];
+    double w = 0.5 * double(mesh::faceNewellNormal(m, f).length()) * double(t[2]);
+    double a = 4.0 * double(theta[f]);
+    sum += w * (std::cos(a) * double(t[0]) + std::sin(a) * double(t[1]));
+    st.weight += w;
+  }
+  st.agreement = st.weight > 0.0 ? sum / st.weight : 0.0;
+  return st;
 }
 
 } // namespace sculptcore::remesh

@@ -216,6 +216,15 @@ bool writeManifest(const char *path,
   std::fprintf(f, "    \"boundary_loop_count\": %d,\n", r.boundary_loop_count);
   std::fprintf(f, "    \"boundary_dev_mean\": %.9g,\n", r.boundary_dev_mean);
   std::fprintf(f, "    \"boundary_dev_max\": %.9g,\n", r.boundary_dev_max);
+  std::fprintf(f, "    \"input_dist_mean\": %.9g,\n", r.input_dist_mean);
+  std::fprintf(f, "    \"input_dist_max\": %.9g,\n", r.input_dist_max);
+  std::fprintf(f, "    \"reference_angle_mean\": %.9g,\n", r.reference_angle_mean);
+  std::fprintf(f, "    \"reference_angle_over20\": %.9g,\n", r.reference_angle_over20);
+  std::fprintf(f, "    \"reference_covered\": %.9g,\n", r.reference_covered);
+  std::fprintf(f, "    \"quad_strips\": %d,\n", r.quad_strips);
+  std::fprintf(f, "    \"longest_strip\": %d,\n", r.longest_strip);
+  std::fprintf(f, "    \"longest_strip_frac\": %.9g,\n", r.longest_strip_frac);
+  std::fprintf(f, "    \"crossed_twice_frac\": %.9g,\n", r.crossed_twice_frac);
   std::fprintf(f, "    \"max_component_irregular\": %d,\n", r.max_component_irregular);
   std::fprintf(f, "    \"max_adjacent_area_ratio\": %.9g,\n", r.max_adjacent_area_ratio);
   std::fprintf(f, "    \"max_adjacent_edge_ratio\": %.9g,\n", r.max_adjacent_edge_ratio);
@@ -248,6 +257,8 @@ bool writeManifest(const char *path,
   std::fprintf(f, "    \"cancel_reverted_rounds\": %d,\n", rep.cancel_reverted_rounds);
   std::fprintf(
       f, "    \"cancel_singularities_after\": %d,\n", rep.cancel_singularities_after);
+  std::fprintf(f, "    \"field_agreement_solve\": %.9g,\n", rep.field_agreement_solve);
+  std::fprintf(f, "    \"field_agreement_final\": %.9g,\n", rep.field_agreement_final);
   std::fprintf(f, "    \"density_fit_solved\": %s,\n", jb(rep.density_fit_solved));
   std::fprintf(f, "    \"density_fit_clamped\": %.9g,\n", rep.density_fit_clamped);
   std::fprintf(f, "    \"density_fit_turn_error\": %.9g,\n", rep.density_fit_turn_error);

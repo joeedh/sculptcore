@@ -3,11 +3,15 @@
 //
 // Runs remesh_cli over every available asset in tests/corpus/corpus.json and
 // aggregates their manifests into a metrics table so each tier's review gate has
-// a baseline to diff against. Two artifacts per run:
-//   metrics.csv  — one row per asset, the DETERMINISTIC quality columns only
-//                  (no timestamps / paths / durations); fixed seed -> identical
-//                  file, so this is the thing to diff run-over-run.
-//   results.json — the full per-asset manifest (incl. durations + the min-angle
+// a baseline to diff against. Every asset is run at each of the corpus'
+// `target_scales`, because a run is a discontinuous function of its target and one
+// result says little about a change. Three artifacts per run:
+//   metrics.csv  — one row per asset and target scale, the DETERMINISTIC quality
+//                  columns only (no timestamps / paths / durations); fixed seed ->
+//                  identical file, so this is the thing to diff run-over-run.
+//   medians.csv  — one row per asset: the median, minimum and maximum over its
+//                  target scales. Compare these between changes.
+//   results.json — the full per-run manifest (incl. durations + the min-angle
 //                  histogram) for deep inspection.
 //
 // Assets that can't be resolved (the `available:false` placeholders, or a path
@@ -17,6 +21,7 @@
 // Usage:
 //   node tools/remesh_corpus.mjs [--corpus <json>] [--cli <exe>] [--out <dir>]
 //                                [--seed <uint>] [--list] [--only name,name]
+//                                [--target-scales <f,f,...>] [--jobs <n>]
 //                                [--triage] [--triage-weld-rel <f>]
 //                                [--triage-min-component-frac <f>]
 //
@@ -28,6 +33,7 @@ import fs from 'fs'
 import path from 'path'
 import child_process from 'child_process'
 import {fileURLToPath} from 'url'
+import {writeFixture} from './remesh_shapes.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(here, '..') // sculptcore/
@@ -46,6 +52,8 @@ const DEFAULTS = {
   assetsDir             : path.join(ROOT, 'tests', 'assets'),
   out                   : path.join(ROOT, 'tests', 'remesher-results', 'corpus'),
   seed                  : null, // null => take from corpus.json
+  targetScales          : null, // null => take from corpus.json
+  jobs                  : 1,
   triage                : false, // apply Tier-1 triage to every asset
   triageWeldRel         : null, // null => CLI default
   triageMinComponentFrac: null,
@@ -77,6 +85,13 @@ function parseArgs(argv) {
     else if (k === '--out') a.out = path.resolve(next())
     else if (k === '--assets') a.assetsDir = path.resolve(next())
     else if (k === '--seed') a.seed = parseInt(next(), 10)
+    else if (k === '--target-scales') {
+      a.targetScales = next().split(',').map(Number)
+      if (!a.targetScales.every((f) => f > 0)) {
+        console.error('--target-scales takes positive numbers')
+        process.exit(2)
+      }
+    } else if (k === '--jobs') a.jobs = Math.max(1, parseInt(next(), 10) || 1)
     else if (k === '--only')
       a.only = next()
         .split(',')
@@ -125,6 +140,9 @@ function usage() {
   --assets <dir>    base dir for relative asset names (default tests/assets)
   --seed <uint>     override the corpus-wide determinism seed
   --only a,b,c      run only the named assets
+  --target-scales <f,f,...>  multiples of each asset's quad count to run
+                    (default: the corpus' target_scales)
+  --jobs <n>        runs at the same time, one thread each (default 1, all cores)
   --triage          apply Tier-1 input triage to every asset
   --triage-weld-rel <f>            triage weld tol (frac of bbox diag)
   --triage-min-component-frac <f>  triage drop-component threshold
@@ -165,6 +183,7 @@ function resolveAsset(asset, assetsDir) {
 // durations) are intentionally excluded so a fixed seed reproduces the file.
 const COLUMNS = [
   ['name', (m) => m.__name],
+  ['target_scale', (m) => m.__scale],
   ['category', (m) => m.__category],
   ['success', (m) => m.run.success],
   ['failure_reason', (m) => m.run.failure_reason],
@@ -193,6 +212,18 @@ const COLUMNS = [
   ['holes', (m) => m.validation.boundary_loop_count],
   ['bnd_dev_mean', (m) => m.validation.boundary_dev_mean ?? -1],
   ['bnd_dev_max', (m) => m.validation.boundary_dev_max ?? -1],
+  // Edge-flow columns: strips, distance from the input, edge direction against the
+  // asset's reference quad mesh, and the field against its own targets.
+  ['quad_strips', (m) => m.validation.quad_strips ?? -1],
+  ['longest_strip_frac', (m) => m.validation.longest_strip_frac ?? -1],
+  ['crossed_twice_frac', (m) => m.validation.crossed_twice_frac ?? -1],
+  ['input_dist_mean', (m) => m.validation.input_dist_mean ?? -1],
+  ['input_dist_max', (m) => m.validation.input_dist_max ?? -1],
+  ['ref_angle_mean', (m) => m.validation.reference_angle_mean ?? -1],
+  ['ref_angle_over20', (m) => m.validation.reference_angle_over20 ?? -1],
+  ['ref_covered', (m) => m.validation.reference_covered ?? -1],
+  ['field_agreement_solve', (m) => m.run.field_agreement_solve ?? 0],
+  ['field_agreement_final', (m) => m.run.field_agreement_final ?? 0],
   ['max_comp_irregular', (m) => m.validation.max_component_irregular],
   ['max_area_ratio', (m) => m.validation.max_adjacent_area_ratio],
   ['max_edge_ratio', (m) => m.validation.max_adjacent_edge_ratio],
@@ -202,6 +233,8 @@ const COLUMNS = [
   ['index_sum', (m) => m.run.index_sum],
   ['field_eigen', (m) => m.run.field_solved_eigen],
   ['quantize_feasible', (m) => m.run.quantize_feasible],
+  ['quantize_residual', (m) => m.run.quantize?.residual ?? -1],
+  ['cone_residual', (m) => m.run.quantize?.max_cone_residual ?? -1],
   ['spiral_isolines', (m) => m.validation.spiral_isolines],
   ['open_isolines', (m) => m.validation.open_isolines],
   ['closed_isolines', (m) => m.validation.closed_isolines],
@@ -231,24 +264,84 @@ function csvCell(v) {
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
-function runOne(cli, asset, name, outdir, seed, params, globalParams) {
+// Columns summarized over the target scales.
+const MEDIAN_COLUMNS = [
+  'out_quads',
+  'irregular_interior',
+  'num_singularities',
+  'crossed_twice_frac',
+  'longest_strip_frac',
+  'ref_angle_mean',
+  'field_agreement_solve',
+  'field_agreement_final',
+  'input_dist_mean',
+  'param_folds',
+  'inverted_faces',
+  'holes',
+]
+
+/** Summarizes one asset's runs as a table row, over the runs that gave a mesh. */
+function medianRow(name, runs) {
+  const made = runs.filter((m) => m.run.success)
+  const feasible = runs.filter((m) => m.run.quantize_feasible).length
+  const cells = [name, runs.length, made.length, feasible]
+  for (const col of MEDIAN_COLUMNS) {
+    const fn = COLUMNS.find((c) => c[0] === col)[1]
+    const v = made.map(fn).sort((a, b) => a - b)
+    const mid = v.length >> 1
+    const median = v.length % 2 ? v[mid] : (v[mid - 1] + v[mid]) / 2
+    cells.push(...(v.length ? [median, v[0], v[v.length - 1]] : ['', '', '']))
+  }
+  return cells
+}
+
+const MEDIAN_HEADER = ['name', 'runs', 'with_mesh', 'feasible'].concat(
+  MEDIAN_COLUMNS.flatMap((c) => [c, `${c}_min`, `${c}_max`])
+)
+
+/** Starts one remesh_cli run. Resolves to its exit code, output and manifest path. */
+function runOne(cli, asset, name, outdir, seed, params, singleThread) {
   const args = ['--input', asset, '--name', name, '--outdir', outdir, '--seed', String(seed)]
-  // Global flags first, per-asset params second — the CLI is last-wins, so a
-  // corpus.json `params` entry overrides a global --triage* flag.
-  for (const [k, v] of Object.entries({...globalParams, ...(params || {})})) {
+  for (const [k, v] of Object.entries(params)) {
     if (k === 'seed') continue // seed is the runner's job
     args.push(`--${k}`, String(v))
   }
-  const res = child_process.spawnSync(cli, args, {encoding: 'utf-8'})
-  const stdout = res.stdout || ''
-  let manifestPath = null
-  for (const line of stdout.split(/\r?\n/)) {
-    if (line.startsWith('MANIFEST ')) manifestPath = line.slice('MANIFEST '.length).trim()
-  }
-  return {code: res.status, stdout, stderr: res.stderr || '', manifestPath}
+  const env = singleThread
+    ? {...process.env, OMP_NUM_THREADS: '1', OPENBLAS_NUM_THREADS: '1'}
+    : process.env
+  return new Promise((resolve) => {
+    const child = child_process.spawn(cli, args, {env, stdio: ['ignore', 'pipe', 'pipe']})
+    let stdout = '',
+      stderr = ''
+    child.stdout.on('data', (d) => (stdout += d))
+    child.stderr.on('data', (d) => (stderr += d))
+    child.on('error', (e) => resolve({code: -1, stderr: String(e), manifestPath: null}))
+    child.on('close', (code) => {
+      let manifestPath = null
+      for (const line of stdout.split(/\r?\n/)) {
+        if (line.startsWith('MANIFEST ')) manifestPath = line.slice('MANIFEST '.length).trim()
+      }
+      resolve({code, stderr, manifestPath})
+    })
+  })
 }
 
-function main() {
+/** Calls `fn` on every item with at most `jobs` calls pending. */
+async function forEachLimited(items, jobs, fn) {
+  let next = 0
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++
+      await fn(items[i], i)
+    }
+  }
+  await Promise.all(Array.from({length: Math.min(jobs, items.length)}, worker))
+}
+
+/** True when the entry's input is generated or turned rather than read as it is. */
+const isFixture = (a) => !!(a.shape || a.rotate)
+
+async function main() {
   const args = parseArgs(process.argv)
   if (!fs.existsSync(args.corpus)) {
     console.error(`corpus not found: ${args.corpus}`)
@@ -256,6 +349,7 @@ function main() {
   }
   const corpus = JSON.parse(fs.readFileSync(args.corpus, 'utf-8'))
   const seed = args.seed != null ? args.seed : corpus.seed ?? 1
+  const scales = args.targetScales ?? corpus.target_scales ?? [1]
   let assets = corpus.assets || []
   if (args.only) assets = assets.filter((a) => args.only.includes(a.name))
 
@@ -265,9 +359,10 @@ function main() {
 
   if (args.list) {
     for (const a of assets) {
-      const resolved = a.available === false ? null : resolveAsset(a.asset, args.assetsDir)
+      const resolved = a.available !== false && (a.shape || resolveAsset(a.asset, args.assetsDir))
       const status = a.available === false ? 'placeholder' : resolved ? 'ready' : 'MISSING'
-      console.log(`${a.name.padEnd(18)} ${String(a.category).padEnd(20)} ${status}\t${a.asset}`)
+      const source = a.shape ? `shape:${a.shape.kind}` : a.asset
+      console.log(`${a.name.padEnd(22)} ${String(a.category).padEnd(20)} ${status}\t${source}`)
     }
     return
   }
@@ -306,41 +401,65 @@ function main() {
   // per-asset corpus.json params override the preset regardless of position.
   if (args.preset != null) globalParams['preset'] = args.preset
 
-  const results = []
   const skipped = []
+  const skip = (name, reason) => {
+    skipped.push({name, reason})
+    console.log(`SKIP ${name} — ${reason}`)
+  }
+  const runs = []
   for (const a of assets) {
     if (a.available === false) {
-      skipped.push({name: a.name, reason: 'placeholder (available:false)'})
-      console.log(`SKIP ${a.name} — placeholder (available:false)`)
+      skip(a.name, 'placeholder (available:false)')
       continue
     }
-    const resolved = resolveAsset(a.asset, args.assetsDir)
-    if (!resolved) {
-      skipped.push({name: a.name, reason: `asset not found: ${a.asset}`})
-      console.log(`SKIP ${a.name} — asset not found: ${a.asset}`)
+    let input = a.shape ? null : resolveAsset(a.asset, args.assetsDir)
+    if (!input && !a.shape) {
+      skip(a.name, `asset not found: ${a.asset}`)
       continue
     }
-    console.log(`RUN  ${a.name}  (${a.asset}, seed=${seed})`)
-    const r = runOne(args.cli, resolved, a.name, args.out, seed, a.params, globalParams)
+    const params = {...globalParams, ...(a.params || {})}
+    if (a.reference) {
+      params.reference = resolveAsset(a.reference, args.assetsDir)
+      if (!params.reference) {
+        skip(a.name, `reference not found: ${a.reference}`)
+        continue
+      }
+    }
+    if (isFixture(a)) input = writeFixture(a, input, path.join(args.out, `input_${a.name}.obj`))
+    for (const scale of scales) runs.push({asset: a, input, params, scale})
+  }
+
+  // Filled by index, so the tables keep their order however the runs finish.
+  const manifests = new Array(runs.length).fill(null)
+  await forEachLimited(runs, args.jobs, async ({asset: a, input, params, scale}, i) => {
+    const label = `${a.name} x${scale}`
+    // Manifest names only carry a timestamp in seconds, so runs need distinct names.
+    const name = scales.length > 1 ? `${a.name}_x${scale}` : a.name
+    console.log(`RUN  ${label}  (${a.shape ? a.shape.kind : a.asset}, seed=${seed})`)
+    const scaled = scale === 1 ? params : {...params, 'target-scale': scale}
+    const r = await runOne(args.cli, input, name, args.out, seed, scaled, args.jobs > 1)
     if (!r.manifestPath || !fs.existsSync(r.manifestPath)) {
-      skipped.push({name: a.name, reason: `no manifest (exit ${r.code})`})
-      console.log(`FAIL ${a.name} — no manifest emitted (exit ${r.code})`)
+      skipped.push({name: label, reason: `no manifest (exit ${r.code})`})
+      console.log(`FAIL ${label} — no manifest emitted (exit ${r.code})`)
       if (r.stderr.trim()) console.log(`     ${r.stderr.trim().split(/\r?\n/).slice(-1)[0]}`)
-      continue
+      return
     }
     const manifest = JSON.parse(fs.readFileSync(r.manifestPath, 'utf-8'))
     manifest.__name = a.name
+    manifest.__scale = scale
     manifest.__category = a.category || ''
-    results.push(manifest)
+    manifests[i] = manifest
     const v = manifest.validation,
       run = manifest.run
     console.log(
-      `  -> ${run.success ? 'ok' : 'FAILED:' + run.failure_reason}` +
+      `  -> ${label}: ${run.success ? 'ok' : 'FAILED:' + run.failure_reason}` +
         ` quads=${manifest.output.quads} manifold=${v.manifold ? 1 : 0}` +
-        ` regular=${(v.regular_interior_frac * 100).toFixed(1)}%` +
+        ` irregular=${v.irregular_interior_verts}` +
+        ` twice=${(v.crossed_twice_frac * 100).toFixed(1)}%` +
         ` folds=${v.parametrization_folds} holes=${v.boundary_loop_count}`
     )
-  }
+  })
+  const results = manifests.filter(Boolean)
 
   // Stable order in the table too (results already came in sorted order).
   const header = COLUMNS.map((c) => c[0]).join(',')
@@ -348,6 +467,18 @@ function main() {
   const csv = [header, ...rows].join('\n') + '\n'
   const csvPath = path.join(args.out, 'metrics.csv')
   fs.writeFileSync(csvPath, csv)
+
+  const medianRows = [...new Set(results.map((m) => m.__name))].map((name) =>
+    medianRow(
+      name,
+      results.filter((m) => m.__name === name)
+    )
+  )
+  const mediansPath = path.join(args.out, 'medians.csv')
+  fs.writeFileSync(
+    mediansPath,
+    [MEDIAN_HEADER, ...medianRows].map((r) => r.map(csvCell).join(',')).join('\n') + '\n'
+  )
 
   const jsonOut = {
     schema: 'remesh-corpus-results/1',
@@ -360,9 +491,10 @@ function main() {
   const jsonPath = path.join(args.out, 'results.json')
   fs.writeFileSync(jsonPath, JSON.stringify(jsonOut, null, 2) + '\n')
 
-  console.log(`\n${results.length} asset(s) -> ${csvPath}`)
-  console.log(`              -> ${jsonPath}`)
+  console.log(`\n${results.length} run(s) -> ${csvPath}`)
+  console.log(`           -> ${mediansPath}`)
+  console.log(`           -> ${jsonPath}`)
   if (skipped.length) console.log(`${skipped.length} skipped (see results.json "skipped")`)
 }
 
-main()
+await main()

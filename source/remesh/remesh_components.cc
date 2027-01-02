@@ -275,6 +275,15 @@ void mergeComponentReport(RemeshRunReport &dst, const RemeshRunReport &src, bool
   dst.cancel_cancelled_pairs += src.cancel_cancelled_pairs;
   dst.cancel_reverted_rounds += src.cancel_reverted_rounds;
   dst.cancel_singularities_after += src.cancel_singularities_after;
+  const double fieldW = dst.field_target_weight + src.field_target_weight;
+  if (fieldW > 0.0) {
+    auto mix = [&](double &d, double s) {
+      d = (d * dst.field_target_weight + s * src.field_target_weight) / fieldW;
+    };
+    mix(dst.field_agreement_solve, src.field_agreement_solve);
+    mix(dst.field_agreement_final, src.field_agreement_final);
+  }
+  dst.field_target_weight = fieldW;
   dst.density_fit_solved = (first || dst.density_fit_solved) && src.density_fit_solved;
   dst.density_fit_clamped = std::max(dst.density_fit_clamped, src.density_fit_clamped);
   dst.density_fit_turn_error =

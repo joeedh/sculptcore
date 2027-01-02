@@ -612,9 +612,15 @@ void testQuadRemeshPipeline()
 // output keeps both closed spheres, and the report counts the sub-runs.
 void testPerComponent()
 {
+  remesh::RemeshParams p;
+  p.target_edge_length = 0.1f;
+  remesh::RemeshRunReport single;
   // Two copies of the proven pipeline sphere (radius 2 @ target 0.1), the
   // second appended at +6X so the components are well separated.
   Mesh *s = mesh::makeUVSphere(24, 32, 2.0f);
+  if (Mesh *out = remesh::QuadRemesh(*s, p, nullptr, nullptr, &single)) {
+    litestl::alloc::Delete<Mesh>(out);
+  }
   {
     Mesh *s2 = mesh::makeUVSphere(24, 32, 2.0f);
     litestl::util::Vector<int> vmap;
@@ -639,8 +645,6 @@ void testPerComponent()
     litestl::alloc::Delete<Mesh>(s2);
   }
 
-  remesh::RemeshParams p;
-  p.target_edge_length = 0.1f;
   p.per_component = true;
   remesh::RemeshRunReport rep;
   Mesh *out = remesh::QuadRemesh(*s, p, nullptr, nullptr, &rep);
@@ -648,6 +652,16 @@ void testPerComponent()
   TASSERT(rep.components_total == 2);
   TASSERT(rep.components_remeshed == 2);
   TASSERT(rep.components_failed == 0);
+  // Two copies of one shape: twice the target weight, and the same agreement. The
+  // copy's rounded positions shift a sphere's near-zero anisotropy, hence the slack.
+  fprintf(stderr,
+          "[per-component] weight ratio=%g agreement=%g single=%g\n",
+          rep.field_target_weight / single.field_target_weight,
+          rep.field_agreement_solve,
+          single.field_agreement_solve);
+  TASSERT(single.field_target_weight > 0.0);
+  TASSERT(std::fabs(rep.field_target_weight / single.field_target_weight - 2.0) < 0.1);
+  TASSERT(std::fabs(rep.field_agreement_solve - single.field_agreement_solve) < 0.02);
   if (out) {
     RemeshReport r = remeshValidate(*out);
     report("per-component", r);

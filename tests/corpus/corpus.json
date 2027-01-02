@@ -1,6 +1,7 @@
 {
   "schema": "remesh-corpus/1",
   "seed": 1,
+  "target_scales": [0.97, 1, 1.03],
   "assets": [
     {
       "name": "simple-closed",
@@ -47,6 +48,98 @@
       "category": "hard-surface",
       "note": "Genus-1 CAD part with sharp creases. Covers non-trivial topology on a hard-surface input.",
       "params": { "target-quads": 15000, "sharp": 1, "feature-hysteresis": 0.2618, "feature-min-chain": 3 }
+    },
+
+    {
+      "name": "cylinder-coarse-210",
+      "shape": { "kind": "cylinder", "segs": 24, "rows": 8 },
+      "category": "analytic",
+      "note": "Solid cylinder whose caps are triangle fans, as modeling tools export them. Flat caps have no curvature direction, and small changes to the field make it return no mesh.",
+      "params": { "target-quads": 210 }
+    },
+    {
+      "name": "cylinder-coarse-1900",
+      "shape": { "kind": "cylinder", "segs": 24, "rows": 8 },
+      "category": "analytic",
+      "note": "The same cylinder with quads smaller than its own facets.",
+      "params": { "target-quads": 1900 }
+    },
+    {
+      "name": "cylinder-fine-210",
+      "shape": { "kind": "cylinder", "segs": 64, "rows": 40 },
+      "category": "analytic",
+      "note": "Finer side, still with fan caps.",
+      "params": { "target-quads": 210 }
+    },
+    {
+      "name": "cylinder-fine-1900",
+      "shape": { "kind": "cylinder", "segs": 64, "rows": 40 },
+      "category": "analytic",
+      "params": { "target-quads": 1900 }
+    },
+    {
+      "name": "cylinder-ringed-210",
+      "shape": { "kind": "cylinder", "segs": 64, "rows": 40, "capRings": 10 },
+      "category": "analytic",
+      "note": "Caps meshed with rings, so the interior of a flat cap has faces that touch no crease.",
+      "params": { "target-quads": 210 }
+    },
+    {
+      "name": "cylinder-ringed-1900",
+      "shape": { "kind": "cylinder", "segs": 64, "rows": 40, "capRings": 10 },
+      "category": "analytic",
+      "params": { "target-quads": 1900 }
+    },
+    {
+      "name": "cube",
+      "shape": { "kind": "cube", "n": 24 },
+      "category": "analytic",
+      "note": "Flat faces and straight creases. The ideal result has the 8 corners as its only irregular vertices.",
+      "params": { "target-quads": 2400 }
+    },
+    {
+      "name": "cube-rotated",
+      "shape": { "kind": "cube", "n": 24 },
+      "rotate": { "axis": [1, 2, 3], "deg": 30 },
+      "category": "analytic",
+      "note": "The same cube turned off the coordinate axes. A difference from `cube` is a dependence on the axes.",
+      "params": { "target-quads": 2400 }
+    },
+    {
+      "name": "sphere",
+      "shape": { "kind": "sphere", "levels": 4 },
+      "category": "analytic",
+      "note": "Clean sphere. Curvature is the same in every direction, so any target the field gets here is noise.",
+      "params": { "target-quads": 2400 }
+    },
+    {
+      "name": "open-sheet",
+      "shape": { "kind": "sheet", "n": 48 },
+      "category": "analytic",
+      "note": "Open wavy sheet with a rectangular hole.",
+      "params": { "target-quads": 2000 }
+    },
+    {
+      "name": "parts",
+      "shape": { "kind": "parts" },
+      "category": "analytic",
+      "note": "A sphere, a cube and a cylinder of different sizes in one mesh, remeshed one component at a time.",
+      "params": { "target-quads": 3000, "per-component": 1 }
+    },
+    {
+      "name": "fandisk-rotated",
+      "asset": "fandisk.obj",
+      "rotate": { "axis": [1, 2, 3], "deg": 30 },
+      "category": "hard-surface",
+      "note": "The fandisk turned off the coordinate axes its flat faces are aligned with.",
+      "params": { "target-quads": 15000, "sharp": 1, "feature-hysteresis": 0.2618, "feature-min-chain": 3 }
+    },
+    {
+      "name": "fox-2k",
+      "asset": "an-elegant-fox-character.obj",
+      "category": "meshy-character",
+      "note": "The fox at a coarse target, where thin parts are only a few quads wide.",
+      "params": { "target-quads": 2000, "pre-remesh": 1 }
     },
 
     {

@@ -486,6 +486,17 @@ The metric definitions (what counts as a "component" vs a "boundary loop" vs a
 "fold") live next to the fields in `mesh/utils/mesh_validate.h`; read those before
 comparing numbers across runs.
 
+The edge-flow columns are:
+
+- `quad_strips`, `longest_strip_frac` and `crossed_twice_frac`. Every strip on a closed quad mesh
+  closes, so the isoline check cannot see a spiral. A long strip, or one that crosses the same quads
+  twice, is the sign of one. Artists' meshes have about 0.1 and 0.01.
+- `field_agreement_solve` and `field_agreement_final`. They compare the cross field with its own
+  curvature and crease targets, from -1 to 1, before and after the singularity stages.
+- `input_dist_mean` and `input_dist_max`, as fractions of the input's bounding-box diagonal.
+- `reference_angle_mean`, when `--reference <obj>` names a quad mesh of the same model. It is the
+  angle between the output's edges and the nearest reference quad's, from 0 to 45 degrees.
+
 The input AABB is computed with an explicit min/max loop, **not** `mesh::calcAABB`
 (which seeds max to `FLT_MIN` and mis-handles all-negative meshes).
 
@@ -509,15 +520,17 @@ python3 tools/sdf_field/test_sdf_field.py               # generator and --guide-
 
 Tier 0c. Runs `remesh_cli` over every available asset in
 `tests/corpus/corpus.json` and aggregates the manifests into a metrics table so
-each tier's review gate has a baseline to diff. Two artifacts in
-`tests/remesher-results/corpus/`: `metrics.csv` (one row per asset, the
-*deterministic* quality columns only — fixed seed reproduces it byte-for-byte)
-and `results.json` (the full per-asset manifests). Assets that don't resolve (the
+each tier's review gate has a baseline to diff. Each asset runs at 97%, 100% and 103% of its
+target quad count, because small changes to the input can change a result a lot. Three artifacts in
+`tests/remesher-results/corpus/`: `metrics.csv` (one row per run, the
+*deterministic* quality columns only — fixed seed reproduces it byte-for-byte),
+`medians.csv` (median, minimum and maximum per asset, for comparing two builds)
+and `results.json` (the full manifests). Assets that don't resolve (the
 `available:false` placeholders) are logged as skipped, never silently dropped. See
 [`tests/corpus/README.md`](../tests/corpus/README.md).
 
 ```
-node tools/remesh_corpus.mjs            # run every available asset
+node tools/remesh_corpus.mjs --jobs 4   # run every available asset, four at a time
 node tools/remesh_corpus.mjs --list     # corpus + which assets resolve
 node tools/remesh_corpus.mjs --only simple-closed
 ```

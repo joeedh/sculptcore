@@ -12,6 +12,9 @@ extern/sculptcore-deps
 build/deps-src
 build/deps-build
 
+# Corpus entries whose meshes are not in the repo (tests/corpus/README.md).
+tests/corpus/corpus.local.json
+
 # Generated quad-remesh outputs (keep the dir, drop the runs).
 tests/remesher-results/*
 !tests/remesher-results/.gitkeep

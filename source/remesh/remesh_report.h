@@ -56,6 +56,13 @@ struct RemeshRunReport {
   int cancel_reverted_rounds = 0;
   int cancel_singularities_after = 0;
 
+  // Agreement of the field with its own targets (FieldTargetStats), after the
+  // field solve and again after the last re-solve. The weight is what
+  // per-component reports combine by.
+  double field_agreement_solve = 0.0;
+  double field_agreement_final = 0.0;
+  double field_target_weight = 0.0;
+
   // Field-fitted sizing (fit_density): see DensityFitStats.
   bool density_fit_solved = false;
   float density_fit_clamped = 0.0f;

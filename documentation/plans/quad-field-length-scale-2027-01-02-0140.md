@@ -199,6 +199,11 @@ in 6 to 20 steps.
    an open mesh, a mesh with several parts, and one organic model at 2000 quads.
 5. Add Ace and dragon through a corpus file that is not committed, because their license is not checked.
 
+Status: built. The agreement columns show fault 1 directly. On Ace the field agrees with its targets at 0.95 after
+the field solve and at 0.54 after cancellation; on the fox the values are 0.91 and 0.35. The distance column reads
+about half of what earlier tables in this plan show (0.85e-4 against 1.77e-4 on Ace). Those tables measured the
+distance to sample points on the output, and this column measures it to the surface.
+
 ### Phase 1: output orientation
 
 Every output today faces the opposite way from its input. `walkCells`

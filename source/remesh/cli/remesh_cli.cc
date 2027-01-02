@@ -17,6 +17,7 @@
 #include "litestl/util/alloc.h"
 
 #include "mesh/mesh.h"
+#include "mesh/utils/mesh_compare.h"
 #include "mesh/utils/mesh_validate.h"
 #include "mesh/utils/obj_io.h"
 
@@ -29,6 +30,7 @@
 #include "remesh_cli_config.h"
 
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -169,6 +171,10 @@ void usage()
       "  --target-quads <int>    target quad count (default 15000; per-asset\n"
       "                          quad-counts.txt overrides when neither this\n"
       "                          nor --target is given)\n"
+      "  --target-scale <f>      multiplies the quad count, or divides the area per\n"
+      "                          quad when --target is given (default 1)\n"
+      "  --reference <path>      quad mesh of the same model; reports how far the\n"
+      "                          output's edges turn away from its edges\n"
       "  --target <float>        explicit quad edge length; overrides\n"
       "                          --target-quads (default 0 = derive from count)\n"
       "  --guide-field <path>    per-face directions pinned as hard constraints, one\n"
@@ -280,7 +286,8 @@ int main(int argc, char **argv)
 
   std::string input, outdir = REMESH_CLI_RESULTS_DIR, name;
   remesh::RemeshParams params;
-  std::string guidePath, guideDensityPath;
+  std::string guidePath, guideDensityPath, referencePath;
+  float targetScale = 1.0f;
   float guideMinConf = 0.35f;
   bool sizing_given = false; // --target or --target-quads on the command line
 
@@ -329,7 +336,11 @@ int main(int argc, char **argv)
     } else if (a == "--target-quads") {
       params.target_quad_count = std::atoi(next("--target-quads"));
       sizing_given = true;
-    } else if (a == "--curvature")
+    } else if (a == "--target-scale")
+      targetScale = float(std::atof(next("--target-scale")));
+    else if (a == "--reference")
+      referencePath = next("--reference");
+    else if (a == "--curvature")
       params.use_curvature = toBool(next("--curvature"));
     else if (a == "--sharp")
       params.use_sharp_features = toBool(next("--sharp"));
@@ -470,15 +481,28 @@ int main(int argc, char **argv)
     return 2;
   }
 
-  // Bare filename resolves against the assets dir.
-  std::string inPath = input;
-  if (!fs::exists(inPath)) {
-    std::string alt = std::string(REMESH_CLI_ASSETS_DIR) + "/" + input;
-    if (fs::exists(alt))
-      inPath = alt;
+  if (!(targetScale > 0.0f)) {
+    std::printf("ERROR --target-scale must be positive\n");
+    return 2;
   }
+
+  // Bare filename resolves against the assets dir.
+  auto resolve = [](const std::string &p) {
+    std::string alt = std::string(REMESH_CLI_ASSETS_DIR) + "/" + p;
+    return !fs::exists(p) && fs::exists(alt) ? alt : p;
+  };
+  std::string inPath = resolve(input);
   if (name.empty())
     name = stem(inPath);
+
+  // Checked before the run, which can take minutes, and read after it.
+  if (!referencePath.empty()) {
+    referencePath = resolve(referencePath);
+    if (!fs::exists(referencePath)) {
+      std::printf("ERROR could not open reference %s\n", referencePath.c_str());
+      return 1;
+    }
+  }
 
   // No explicit sizing → the asset's recorded quad count (quad-counts.txt in
   // the assets dir) overrides the default target_quad_count.
@@ -487,6 +511,8 @@ int main(int argc, char **argv)
     if (rec > 0)
       params.target_quad_count = rec;
   }
+  params.target_quad_count = int(std::lround(params.target_quad_count * targetScale));
+  params.target_edge_length /= std::sqrt(targetScale);
 
   // Load with quads preserved so the manifest records the asset's real face
   // count; QuadRemesh triangulates its own internal copy anyway.
@@ -589,6 +615,22 @@ int main(int argc, char **argv)
     if (bd.ref_boundary_edges > 0 && bd.test_boundary_verts > 0) {
       r.boundary_dev_mean = bd.mean_dist;
       r.boundary_dev_max = bd.max_dist;
+    }
+  }
+
+  {
+    mesh::SurfaceDistance sd = mesh::surfaceDistance(*in, *out);
+    r.input_dist_mean = sd.mean;
+    r.input_dist_max = sd.max;
+  }
+  if (!referencePath.empty()) {
+    mesh::Mesh *reference = mesh::loadObj(referencePath.c_str(), /*keepNgons=*/true);
+    if (reference) {
+      mesh::DirectionError de = mesh::directionError(*reference, *out);
+      r.reference_angle_mean = de.mean_deg;
+      r.reference_angle_over20 = de.over20;
+      r.reference_covered = de.covered;
+      litestl::alloc::Delete<mesh::Mesh>(reference);
     }
   }
 

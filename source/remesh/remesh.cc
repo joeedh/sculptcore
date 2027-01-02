@@ -12,6 +12,7 @@
 
 #include "remesh/extract/quad_extract.h"
 #include "remesh/extract/reproject.h"
+#include "remesh/field/constraints.h"
 #include "remesh/field/cross_field.h"
 #include "remesh/field/density.h"
 #include "remesh/field/fit_density.h"
@@ -300,6 +301,9 @@ static mesh::Mesh *quadRemeshAttempt(mesh::Mesh &input,
     SingularityPairStats sps = findSingularityPairs(*work, 2);
     report->field_close_pairs = sps.close_pairs;
     report->field_clutter_verts = sps.clutter_verts;
+    FieldTargetStats fts = measureFieldTargets(*work);
+    report->field_agreement_solve = fts.agreement;
+    report->field_target_weight = fts.weight;
   }
 
   PROG(45, "singularity");
@@ -323,6 +327,9 @@ static mesh::Mesh *quadRemeshAttempt(mesh::Mesh &input,
       report->cancel_reverted_rounds = scs.reverted_rounds;
       report->cancel_singularities_after = scs.num_singularities;
     }
+  }
+  if (report) {
+    report->field_agreement_final = measureFieldTargets(*work).agreement;
   }
 
   // Tier 3: build / bound the sizing field before the seamless param reads it.
