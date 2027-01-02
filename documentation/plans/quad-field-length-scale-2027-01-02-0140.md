@@ -1,7 +1,8 @@
 # Plan: one length scale for the cross field, kept through the whole field stage
 
-Status: reviewed by three adversarial agents and revised. The full-run table is still missing. Not built. No defaults have changed.
-The last section lists what the review changed.
+Status: reviewed by three adversarial agents, then revised again after the full runs. Not built. No defaults
+have changed. The full runs changed two parts of the plan: the fold repair fix (Phase 2), and the cone
+lattice, which now stays off (Phase 5). The last two sections list what changed.
 
 ## Goal
 
@@ -30,8 +31,10 @@ written.
    (source/remesh/quantize/quantize_ilp_untangle.cc) multiplies face weights by up to `1e4` against
    locks of `1e6`. That allows about 0.01 of slack, and nothing checks the grid afterwards. The run is
    then reported infeasible although its integers are consistent.
-6. **Cones land on cell centers** unless `quant_cone_lattice` is on, and the map folds where the
-   field turns unless `fit_density` is on. Both switches exist and are off.
+6. **The map folds where the field turns** unless `fit_density` is on. The switch exists and is off.
+
+Cones also land on cell centers unless `quant_cone_lattice` is on, which adds irregular vertices. That
+switch is not part of this plan, because it makes edge loops spiral. See the full runs below.
 
 ## Measurements
 
@@ -47,7 +50,67 @@ library. "Agreement" is the area-weighted mean of `cos 4θ` against the artist's
 
 ### Full runs
 
-These are being measured again with the corrected formulation. The table follows in the next revision.
+Each cell is the median of three target counts (97%, 100% and 103%). Anime and Ace at 2000 quads have one
+run each, and so do the two single-switch rows on Ace and the dragon. "New field" is the formulation below with length
+scale 5, soft creases, kept data terms and 3 curvature sweeps. Every row except "today" uses the fold
+repair of Phase 2.
+
+- "Crossed twice" is the share of quads that one strip crosses twice. "Longest" is the longest strip
+  divided by the quad count. Both measure spiraling. The artists' meshes score 0.6% and 0.09 on Ace, and 0.7% and 0.12 on
+  the dragon.
+- "Distance" is the mean distance from input to output, in units of 1e-4 of the model size.
+
+| model | setup | quads | irregular | folds | valid grid | crossed twice | longest | distance |
+|---|---|---|---|---|---|---|---|---|
+| Ace | today | 28433 | 1092 | 152 | 3/3 | 4.6% | 0.16 | 1.77 |
+| | `fit_density` only | 30484 | 1042 | 8 | 1/1 | 4.1% | 0.12 | 1.79 |
+| | lattice only | 22000 | 812 | 433 | 1/1 | 10.1% | 0.25 | 2.03 |
+| | new field, `fit_density` | 26031 | 328 | 7 | 3/3 | 8.0% | 0.38 | 1.85 |
+| | new field, `fit_density`, lattice | 22967 | 237 | 43 | 3/3 | 9.1% | 0.36 | 1.96 |
+| dragon | today | 20060 | 891 | 244 | 3/3 | 4.7% | 0.14 | 1.91 |
+| | `fit_density` only | 22977 | 801 | 8 | 1/1 | 4.4% | 0.15 | 1.88 |
+| | lattice only | 16956 | 720 | 523 | 1/1 | 9.2% | 0.27 | 2.08 |
+| | new field, `fit_density` | 20481 | 301 | 9 | 3/3 | 3.5% | 0.20 | 1.92 |
+| | new field, `fit_density`, lattice | 17637 | 161 | 17 | 3/3 | 9.1% | 0.39 | 2.07 |
+| fox | today | 18037 | 1223 | 48 | 2/3 | 5.0% | 0.17 | 4.11 |
+| | new field, `fit_density` | 16485 | 432 | 26 | 3/3 | 6.4% | 0.25 | 4.43 |
+| | new field, `fit_density`, lattice | 14723 | 293 | 59 | 2/3 | 16.2% | 0.43 | 4.96 |
+| anime | today | 18115 | 968 | 331 | 1/1 | 6.7% | 0.22 | 2.30 |
+| | new field, `fit_density` | 16908 | 323 | 158 | 1/1 | 3.2% | 0.18 | 2.35 |
+| | new field, `fit_density`, lattice | 14739 | 242 | 243 | 1/1 | 13.7% | 0.43 | 2.54 |
+| fandisk | today | 17200 | 143 | 0 | 3/3 | 12.3% | 0.36 | 3.72 |
+| | `fit_density` only | 17068 | 177 | 0 | 3/3 | 12.8% | 0.51 | 3.68 |
+| | lattice only | 14570 | 82 | 0 | 3/3 | 79.6% | 1.78 | 4.01 |
+| | new field, `fit_density` | 15294 | 58 | 0 | 3/3 | 18.2% | 0.72 | 3.98 |
+| | new field, `fit_density`, lattice | 14546 | 38 | 0 | 3/3 | 70.2% | 1.67 | 4.13 |
+| rockerarm | today | 18166 | 170 | 4 | 3/3 | 15.8% | 0.54 | 3.41 |
+| | `fit_density` only | 20762 | 171 | 0 | 3/3 | 11.1% | 0.48 | 3.31 |
+| | lattice only | 14086 | 91 | 4 | 3/3 | 63.4% | 1.58 | 3.71 |
+| | new field, `fit_density` | 16009 | 97 | 0 | 3/3 | 12.6% | 0.48 | 3.62 |
+| | new field, `fit_density`, lattice | 14770 | 44 | 0 | 3/3 | 81.9% | 1.82 | 3.78 |
+| Ace at 2000 quads | today | 2513 | 253 | 400 | 1/1 | 15.9% | 0.42 | 12.62 |
+| | new field, `fit_density` | 2080 | 157 | 56 | 1/1 | 14.0% | 0.60 | 12.10 |
+| | new field, `fit_density`, lattice | 1932 | 172 | 530 | 0/1 | 18.2% | 0.56 | 13.60 |
+
+Direction error against the artist, as the median angle and share of area over 20°:
+
+| model | today | new field, `fit_density` |
+|---|---|---|
+| Ace | 11.9°, 17% to 18% | 6.8°, 9% |
+| dragon | 14.0°, 23% to 25% | 6.9°, 8% |
+| Ace at 2000 quads | 15.4°, 38% | 9.4°, 14% |
+
+What the runs show:
+
+- The cone lattice causes most of the spiraling. It raises the share of quads crossed twice in every model where it was
+  tested alone. A smaller number of irregular vertices does not explain it: the new field without the lattice has
+  far fewer than the lattice alone on Ace and the dragon, and spirals less. The mechanism is not known.
+- The new field with `fit_density` and no lattice is the best setup measured. Irregular vertices drop by 43% to 70%
+  at the full targets, direction error roughly halves on the two sculpts that can be scored, and all 17 runs have a valid grid.
+- At the full targets the lattice removes another 25% to 55% of the irregular vertices. Getting that without the
+  spirals is a separate investigation (Phase 5d).
+- Three runs are the least that separates these numbers from chance. Fandisk with today's defaults ranges from
+  8.7% to 27.2% crossed twice, and rockerarm with the new field and no lattice from 9.6% to 32.2%.
 
 ### Flat faces
 
@@ -67,6 +130,10 @@ own axes on planar faces. All runs use length scale 5, soft creases, kept data t
 With one or more curvature sweeps, every solid-capped cylinder returns no mesh in all of these
 settings, and with today's defaults too. Smoothing removes the sign that the cap is flat. Testing
 flatness on the unsmoothed curvature fixes all of them at 0, 1 and 10 sweeps.
+
+The table used the lattice, so the last column was repeated without it at 0, 1, 3 and 10 sweeps. Every shape gives a mesh
+with at most 2 folds, and the cube keeps 8 irregular vertices within 0.2° of its axes. Without the
+lattice the caps carry more irregular vertices (6 to 26), and fandisk 53 to 65.
 
 ## Formulation
 
@@ -148,15 +215,30 @@ before accepting it, then record the baseline that later gates use.
 
 ### Phase 2: fold repair that keeps the grid
 
-1. In `stiffenInjectivity`, raise `lam_seam` and `lam_fix` to `1e8` while face weights are raised, and restore them
-   afterwards. `lam_fix` becomes non-const.
-2. Accept an iterate only when sides and locked cones are within `integer_tol`, as the seam relaxation
-   already does.
-3. Correct the comment that says the cap on the weights never breaks the grid.
-4. Test: an input whose repair is infeasible today ends feasible.
+1. In `stiffenInjectivity`, lower the cap on face weights from `1e4` to `1e2`. The locks stay at `1e6`.
+2. Accept an iterate only when every value is finite and the sides and locked cones are within `integer_tol`, as
+   the seam relaxation already does for the grid.
+3. Treat a non-finite solution as a failed solve everywhere in the quantizer. Today `quantize_feasible` is
+   true, `parametrization_folds` is 0 and `min_jacobian` is written as `-nan`, which is not valid JSON.
+4. Correct the comment that says the cap on the weights never breaks the grid.
+5. Test: an input whose repair is infeasible today ends feasible, and a solution with a NaN is reported as failed.
 
-Gate: no run that was feasible becomes infeasible, and no run ends infeasible because of fold repair. Both
-steps together left 59 folds on Ace against 87 with step 2 alone. The dragon showed no difference (35 and 34). Fold counts of earlier infeasible runs were too low, so they are not a baseline.
+An earlier version of this phase raised the locks to `1e8`. That makes the matrix indefinite in floating point
+on fox: four of six runs returned NaN and no mesh, while the manifest reported a valid grid and no folds.
+The alternatives were compared on five runs with the new field and the lattice, all with the check of step 2:
+
+| repair | fox, three targets | Ace | dragon |
+|---|---|---|---|
+| check only | 103, 75, 61 | 43 | 19 |
+| check, locks at `1e7` | 103, 81, 64 | 44 | 19 |
+| check, weights capped at `1e2` | 103, 59, 40 | 43 | 11 |
+
+The first fox run ends infeasible in all three rows. Rounding leaves a residual of 0.35 there before repair
+starts. Two other runs with the lattice fail the same way, and none without it does. The fox run that is infeasible
+with today's defaults has a residual of 0.016, which fits the loosened grid of fault 5 instead.
+
+Gate: no run that was feasible becomes infeasible, no run ends infeasible because of fold repair, and no run
+contains a non-finite value. Fold counts of earlier infeasible runs were too low, so they are not a baseline.
 
 ### Phase 3: keep the data terms in the re-solve
 
@@ -206,8 +288,7 @@ without Phase 4, because at today's weights it raises folds on Ace from 473 to 7
 
 Each step is its own commit with its own gate, and needs the user's decision.
 
-**5a. `fit_density` and `quant_cone_lattice`.** The `fast` preset stays exempt, because direct rounding ignores the cone
-lattice. Gate against the Phase 1 baseline.
+**5a. `fit_density`.** Gate against the baseline after Phase 2, which changes fold repair.
 
 **5b. `field_keep_targets`, `field_feature_length` 5 and soft creases.** Gate against 5a.
 
@@ -222,6 +303,12 @@ lattice. Gate against the Phase 1 baseline.
 and 725). The first group pins counts and can be re-pinned. Line 280 says a quantization stays feasible, so explain that failure
 before changing the test. Phase 2 may already fix it.
 
+**5d. `quant_cone_lattice`, only after an investigation.** It stays off until its spirals are explained. Start from fandisk,
+which runs in 5 seconds and goes from 12% to 80% of quads crossed twice with the lattice alone. Compare the
+strips that close with the lattice off and wind with it on, and check whether rounding cones to corners leaves small integer offsets
+between opposite sides of a region. If those offsets are the cause, penalize them in the rounding. Gate
+against 5b with the same list. The `fast` preset stays exempt, because direct rounding ignores the lattice.
+
 Gates for 5a and 5b, as medians over the three target counts, on every model and fixture:
 
 - irregular vertices: 5a and 5b together give at most half of the baseline on organic models, and neither step is worse on
@@ -233,6 +320,22 @@ Gates for 5a and 5b, as medians over the three target counts, on every model and
 - turning error of the fitted sizes (`density_fit_turn_error`) at most 20% higher;
 - no infeasible runs, missing meshes, or extra open holes;
 - rotated and unrotated models within the spread of the three runs.
+
+The prototype of 5b without the lattice does not pass all of these yet:
+
+- The longest strip is higher than the baseline on every model except anime and rockerarm. The worst are Ace (0.38
+  against 0.16) and fandisk (0.72 against 0.36).
+- Quads crossed twice are higher on Ace (8.0% against 4.6%), fox (6.4% against 5.0%) and fandisk (18.2% against 12.3%).
+  Fandisk is within the spread of its baseline runs.
+- Ace has 328 irregular vertices and the dragon 301, against a limit of 300. That limit was set from runs with the lattice.
+- The turning error of the fitted sizes roughly doubles on anime (0.036 to 0.075) and rises by half on fandisk
+  (0.014 to 0.022). It falls by a third on Ace and the dragon.
+- Ace at 2000 quads has 14 inverted faces against 8, and 2 open holes against 1.
+- `fit_density` alone has more irregular vertices on fandisk (177 against 143), so 5a fails there. It was not run
+  alone on fox or anime.
+
+Distance passes if it scales with the inverse of the quad count, as the baseline runs roughly do. Phases 0 to 4
+change no default, so these misses do not block them.
 
 ### Phase 6: direction hints (separate plan)
 
@@ -269,3 +372,11 @@ density independence, and the reversed output. They changed the following:
 - Seeds were replaced by target counts, and the five defaults were split into three steps.
 - The fandisk and rockerarm baselines used a pre-remesh that the corpus does not. They were measured again.
 - Several tests could not fail or could not pass and were replaced.
+
+## What the full runs changed
+
+- The lock increase in fold repair was wrong. It had been tried on Ace, the dragon and one fox target,
+  and it failed on other fox targets. Phase 2 now caps the weights instead.
+- The draft turned on `quant_cone_lattice` together with `fit_density`. Running each switch alone
+  showed that the lattice makes the loops spiral, so it is now a separate step with an investigation first.
+- NaN output that is reported as success is a new fault, fixed in Phase 2.

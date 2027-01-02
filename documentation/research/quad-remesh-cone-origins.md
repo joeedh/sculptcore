@@ -4,6 +4,25 @@ Measured 2027-01-02 on two sculpts that have an artist's retopology, Ace and Dra
 each reduced to 120,000 triangles. Fox, anime, fandisk and rockerarm have no artist mesh and
 only contribute counts. No defaults were changed by this work.
 
+## Corrections
+
+Later measurements on the same day contradict parts of this note. They are recorded in
+[the length-scale plan](../plans/quad-field-length-scale-2027-01-02-0140.md), which replaces the recommendations at the end.
+
+- The field stage re-solves the angles after the field solve without the curvature or the creases
+  (`solvePhaseField`). Every direction error below was measured after that step, so it includes the drift
+  the step causes. Choosing a weight or a sweep count by direction error was therefore partly
+  choosing for small drift. This covers 0.03 against 0.01, the effect of crease pins on
+  direction, and the result at 40 sweeps.
+- The artist-direction rows in the summary are not the best the pipeline can do. They went through the same
+  re-solve. Keeping the curvature there gives about 6.9° on the dragon, below the 7.9° in that row.
+- `quant_cone_lattice` makes edge loops spiral. On fandisk, alone, it raises the share of quads that one loop crosses twice
+  from 12% to 80%. It should stay off until that is explained.
+- Some runs here ended with an invalid integer grid because fold repair loosened it, and the
+  note did not check. Their fold counts are too low.
+- Crease pins are the second cause of extra cones, which the counts support. Their effect on direction is not known from these runs.
+- The crease distance on fandisk does not respond to the field at all, so it does not show that pins are useless.
+
 ## Summary
 
 - The curvature pull in the field solve is 30 to 100 times too strong. At the default weight
@@ -33,8 +52,8 @@ only contribute counts. No defaults were changed by this work.
 | + curvature weight 0.03, no crease pins | 18030 | 173 | 255 | 29 | 8.6° | 10.1% |
 | artist's directions, sizes and lattice as above | 17991 | 175 | 246 | 61 | 7.9° | 3.2% |
 
-The artists' own meshes carry 257 and 220 cones. The last row is the best this pipeline can do
-with a perfect field. Direction error is the area-weighted angle to the artist's edges.
+The artists' own meshes carry 257 and 220 cones. The last row is not
+an upper limit (see Corrections). Direction error is the area-weighted angle to the artist's edges.
 
 ## Why smoothing the curvature did not fix it
 
@@ -137,6 +156,8 @@ from weight 0.01.
   already notes that extraction does not keep the orientation. This is separate from the cones.
 
 ## Recommended next steps
+
+Superseded by the length-scale plan. It uses a length of 5 quad edges instead of 2.5, and leaves the cone lattice off.
 
 1. Rewrite the curvature term as `area / ℓ²` times the anisotropy ratio, with `ℓ` given in
    output quad edges (about 2.5), so that the setting no longer depends on the input mesh.

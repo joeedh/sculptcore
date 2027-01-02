@@ -136,7 +136,8 @@ closure was exact on every run.
 
 Update, 2027-01-02: the curvature weight and the crease pins cause most of the extra cones. Lowering
 the weight to 0.03 and removing the pins brings two sculpts to the artist's count. Measurements are in
-[`quad-remesh-cone-origins.md`](../research/quad-remesh-cone-origins.md), which should be read
+[`quad-remesh-cone-origins.md`](../research/quad-remesh-cone-origins.md), and the plan that follows from them
+is [`quad-field-length-scale-2027-01-02-0140.md`](quad-field-length-scale-2027-01-02-0140.md). Read both
 before starting any item in this section.
 
 The field is solved on a mesh about half the output quad edge L, so it resolves
@@ -304,6 +305,9 @@ no-spiral guarantee is unchanged.
      - one more infeasible run.
    - Fold count is the open question. Revisit after A4, and after B1 if it
      changes cone placement.
+   - Update, 2027-01-02: the lattice also makes edge loops spiral. Alone, it raises the share of quads
+     that one loop crosses twice from 12% to 80% on fandisk and from 16% to 63% on rockerarm. Keep it off
+     until that is explained (step 5d of the length-scale plan).
 2. **Re-check the remaining stale filtering-tier gates.** Tier 5 (max_sep) and
    Tier 9 (pre-remesh) were re-run on the fixed pipeline. Tiers 6 (boundary
    policy and `cap_odd_holes`), 7 (feature filters) and 8 (retry thresholds and
