@@ -460,7 +460,9 @@ static mesh::Mesh *quadRemeshAttempt(mesh::Mesh &input,
     qp.local_untangle_iters = params.quant_local_untangle_iters;
   qp.cone_lattice = params.quant_cone_lattice;
   qp.cone_lock_plus2 = params.quant_cone_lock_plus2;
-  qp.eliminate = params.quant_eliminate;
+  qp.eliminate = params.quant_eliminate || params.quant_lattice_round;
+  qp.lattice_round = params.quant_lattice_round;
+  qp.ring_stretch = params.quant_ring_stretch;
   qp.cut.mode = CutTreeMode(params.quant_cut_mode);
   qp.cut.seed = params.quant_cut_seed;
   qp.stop_after = QuantizeStop(params.quant_stop_after);

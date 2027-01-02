@@ -204,6 +204,10 @@ void usage()
       "  --cone-lock-plus2 <0|1> also lock index +2 cones (default 0)\n"
       "  --quant-eliminate <0|1> M5 eliminates the closure rows and rounds only cone\n"
       "                          positions and free cycles (default 0)\n"
+      "  --lattice-round <0|1>   round those unknowns together; turns\n"
+      "                          --quant-eliminate on (default 0)\n"
+      "  --ring-stretch <float>  with --lattice-round, relative stretch allowed to\n"
+      "                          close strips that wind (default 0 = off, try 0.12)\n"
       "  --cut-mode <0..4>       cut-graph tree: 0 DFS (default), 1 BFS, 2 shuffled "
       "DFS,\n"
       "                          3 random tree, 4 field-weighted tree\n"
@@ -380,6 +384,10 @@ int main(int argc, char **argv)
       params.quant_cone_lock_plus2 = toBool(next("--cone-lock-plus2"));
     else if (a == "--quant-eliminate")
       params.quant_eliminate = toBool(next("--quant-eliminate"));
+    else if (a == "--lattice-round")
+      params.quant_lattice_round = toBool(next("--lattice-round"));
+    else if (a == "--ring-stretch")
+      params.quant_ring_stretch = float(std::atof(next("--ring-stretch")));
     else if (a == "--cut-mode")
       params.quant_cut_mode = std::atoi(next("--cut-mode"));
     else if (a == "--cut-seed")

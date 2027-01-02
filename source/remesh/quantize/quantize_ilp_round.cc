@@ -151,7 +151,9 @@ void QuantizeSolver::untangleArap()
 void QuantizeSolver::roundIntegers()
 {
   if (params.eliminate && elim.built) {
-    roundEliminated();
+    if (!params.lattice_round || !roundLattice()) {
+      roundEliminated();
+    }
     return;
   }
   // Greedy maximal-independent-set rounding (Bommes 2013): solve seamlessly, lock

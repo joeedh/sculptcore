@@ -439,6 +439,14 @@ void RemeshUi::drawPanel()
   tip("Round only cone positions and the cut's free cycles, and derive every "
       "seam translation from them, so the integers always close. Implies the "
       "cone lattice.");
+  ImGui::Checkbox("round together", &P.quant_lattice_round);
+  tip("Round those unknowns together as one small problem instead of one by one. "
+      "The grid is distorted less. Turns eliminate closure on.");
+  ImGui::BeginDisabled(!P.quant_lattice_round);
+  ImGui::SliderFloat("ring stretch", &P.quant_ring_stretch, 0.0f, 0.3f, "%.2f");
+  tip("Relative stretch allowed to close strips of quads that would otherwise "
+      "come back beside their own start and wind around the shape. 0 is off.");
+  ImGui::EndDisabled();
   ImGui::Checkbox("reproject", &P.reproject);
   tip("Snap the extracted quad mesh back onto the input surface so it matches "
       "the original shape. Off leaves it on the (smoother) solve surface.");

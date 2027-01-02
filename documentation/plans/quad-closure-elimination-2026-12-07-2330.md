@@ -575,6 +575,10 @@ value, at the moment the branch's last dependency is rounded.
   lattice. The nearest-first order takes the cones that are close first and
   leaves the far ones for the end.
 
+Later work showed that the remaining error is not a limit of the problem: rounding all free
+unknowns together reaches a far lower energy (quad-field-length-scale-2027-01-02-0140.md §
+"Why strips get long").
+
 The mean gap of about 0.5 is therefore set by where the continuous solution
 places the cones, not by a missing re-solve. For a single cone, rounding to the
 nearest lattice point already gives the smallest gap. The cone-lattice

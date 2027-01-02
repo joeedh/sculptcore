@@ -34,6 +34,8 @@ export interface RemeshParams {
   quant_cone_lattice: boolean
   quant_cone_lock_plus2: boolean
   quant_eliminate: boolean
+  quant_lattice_round: boolean
+  quant_ring_stretch: float
   reproject: boolean
   cap_odd_holes: boolean
   smooth_iterations: int32

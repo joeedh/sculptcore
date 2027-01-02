@@ -588,6 +588,32 @@ void testQuadRemeshPipeline()
     litestl::alloc::Delete<Mesh>(s1);
   }
 
+  // The same sphere with the free unknowns rounded together, without and with the
+  // ring relations.
+  for (float stretch : {0.0f, 0.12f}) {
+    Mesh *s1 = mesh::makeUVSphere(24, 32, 1.0f);
+    remesh::RemeshParams p1;
+    p1.target_edge_length = 0.1f;
+    p1.quant_lattice_round = true;
+    p1.quant_ring_stretch = stretch;
+    remesh::RemeshRunReport rep;
+    Mesh *out1 = remesh::QuadRemesh(*s1, p1, nullptr, nullptr, &rep);
+    TASSERT(out1 != nullptr);
+    if (out1) {
+      RemeshReport r = remeshValidate(*out1);
+      report(stretch > 0.0f ? "pipeline:sphere-r1-rings" : "pipeline:sphere-r1-lattice",
+             r);
+      TASSERT(rep.quantize_stats.lattice_unknowns > 0);
+      TASSERT((rep.quantize_stats.rings_held > 0) == (stretch > 0.0f));
+      TASSERT(rep.quantize_stats.elim_closure_exact);
+      TASSERT(rep.quantize_stats.feasible);
+      TASSERT(rep.extract_stats.holes_capped == 0);
+      TASSERT(r.all_quad && r.manifold && r.euler == 2 && r.inverted_faces == 0);
+      litestl::alloc::Delete<Mesh>(out1);
+    }
+    litestl::alloc::Delete<Mesh>(s1);
+  }
+
   // Zero-singularity case + the no-reproject path (extracted positions kept).
   Mesh *t = mesh::makeTorus(48, 32, 1.0f, 0.35f);
   remesh::RemeshParams tp;

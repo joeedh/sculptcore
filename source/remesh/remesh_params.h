@@ -86,6 +86,13 @@ struct RemeshParams {
    * GREEDY and DIRECT rounding. */
   bool quant_eliminate = false;
 
+  /* M5: round all of those unknowns together (QuantizeParams::lattice_round).
+   * Turns quant_eliminate on. quant_ring_stretch is the relative RMS stretch that
+   * may be spent to close a strip of quads that would otherwise come back beside
+   * its own start and wind around the shape; 0 leaves such strips alone. */
+  bool quant_lattice_round = false;
+  float quant_ring_stretch = 0.0f;
+
   /* Cut-graph experiment knobs (CLI only, not bound). quant_cut_mode is a
    * CutTreeMode (0 = production DFS) seeded by quant_cut_seed. quant_stop_after
    * is a QuantizeStop: nonzero makes the run return no mesh after that quantizer

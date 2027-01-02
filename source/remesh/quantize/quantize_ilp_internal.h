@@ -241,6 +241,25 @@ struct ElimGraph {
   bool built = false;
 };
 
+/** One returning grid line as a linear row: row . x is its sideways miss in cells. */
+struct RingRow {
+  std::vector<int> idx;
+  std::vector<double> coef;
+  double miss = 0.0;
+  double len = 0.0; // cells from the start to the return
+};
+
+/** Two locked cones close to each other. The offset from a to b, in a's chart, is the
+ * sum over steps of x[to] - x[from] turned by rot quarter turns. */
+struct ConePair {
+  struct Step {
+    int from, to; // corner classes
+    int rot;
+  };
+  int a, b; // indices into coneVert
+  std::vector<Step> steps;
+};
+
 /** A vertex's role in the cone lock, as written to .remesh.v.cone_lock. */
 enum ConeLock : short {
   CONE_NONE = 0,     // regular vertex
@@ -269,6 +288,13 @@ struct QuantizeSolver {
   void solveSeamless();
   /** Runs the ARAP untangle continuation when the seamless map folds too much. */
   void untangleArap();
+  /** Rounds all free unknowns of the elimination at once (QuantizeParams::
+   * lattice_round). Returns false, with nothing changed, when the problem is too
+   * large for it. */
+  bool roundLattice();
+  /** Traces sampled grid lines of the current map and returns those that come back
+   * beside their start with the same heading. Returns the number traced. */
+  int traceRings(Vector<RingRow> &out);
   /** Locks the lock-set cones to Z^2 in halving batches (QuantizeParams::
    * cone_lattice), re-solving after each batch. */
   void lockCones();
@@ -504,6 +530,8 @@ struct QuantizeSolver {
   /** Counts locked cone pairs within two hops on the same or an adjacent
    * lattice point (L-inf distance <= 1), compared through the transitions. */
   int countCoincidentLocks() const;
+  /** Finds the pairs of lock-set cones at most reach cells apart in the current map. */
+  void findNearCones(double reach, std::vector<ConePair> &out) const;
 
   // Frozen face list for the chunked parallel sweeps below. Topology is frozen
   // for the whole call and chunk boundaries are a pure function of (count,

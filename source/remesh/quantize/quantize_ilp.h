@@ -134,6 +134,13 @@ struct QuantizeParams {
   // positions and free cycles); every side translation is derived
   // (plans/quad-closure-elimination). Implies cone_lattice.
   bool eliminate = false;
+  // Round the elimination's free unknowns together as a small integer least-squares
+  // problem instead of one by one. Needs eliminate; falls back to one by one on a
+  // map too large for the dense problem.
+  bool lattice_round = false;
+  // With lattice_round: relative RMS stretch that may be spent to make a grid line
+  // that returns beside its start close into a ring. 0 holds no rings.
+  double ring_stretch = 0.0;
   // Test hook: derive the integers from this many random assignments of the
   // elimination's free unknowns and count rows they leave nonzero.
   int elim_selftest = 0;
@@ -241,6 +248,14 @@ struct QuantizeStats {
   // only under QuantizeParams::elim_selftest.
   double elim_solve_check = 0.0;
   double elim_ms = 0.0;
+  // QuantizeParams::lattice_round: integers rounded, and the energy rounding added.
+  int lattice_unknowns = 0;
+  double lattice_energy = 0.0;
+  // Ring classes seen, closed, and left open as too costly or not solvable.
+  int rings_found = 0;
+  int rings_held = 0;
+  int rings_refused = 0;
+  int lattice_collapsed = 0; // nearby cone pairs the rounding merged or swapped
   // Local-GS tier (Q1): the Q5 decision data. touched = distinct components a
   // single attempt visited (how far the lock's influence spread); visits/touched
   // is the mean revisit factor (GS convergence rate vs the 1e6 seam coupling).

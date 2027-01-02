@@ -13,7 +13,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <queue>
+#include <unordered_map>
 #include <unordered_set>
+#include <utility>
+#include <vector>
 
 namespace sculptcore::remesh::quantize_internal {
 
@@ -103,6 +107,81 @@ int QuantizeSolver::countCoincidentLocks() const
     }
   }
   return int(pairs.size());
+}
+
+void QuantizeSolver::findNearCones(double reach, std::vector<ConePair> &out) const
+{
+  out.clear();
+  std::unordered_map<int, int> coneOf;
+  for (int i = 0; i < int(coneVert.size()); i++) {
+    coneOf[coneVert[i]] = i;
+  }
+  // A face reached by the flood: corner c lies at (ox, oy) from the cone, and rot
+  // turns the face's chart into the cone's. via is c's corner in the parent face.
+  struct Node {
+    int c, rot, parent, via;
+    double ox, oy;
+  };
+  std::vector<Node> nodes;
+  std::unordered_set<int> visited, paired;
+  auto offsetTo = [&](const Node &nd, int c, double &px, double &py) {
+    const int from = sys.cornerClass[nd.c], to = sys.cornerClass[c];
+    px = x[2 * to + 0] - x[2 * from + 0];
+    py = x[2 * to + 1] - x[2 * from + 1];
+    rotQ(nd.rot + sys.gauge[m.l.f[m.c.l[nd.c]]], px, py);
+    px += nd.ox;
+    py += nd.oy;
+  };
+  for (int i = 0; i < int(coneVert.size()); i++) {
+    nodes.clear();
+    visited.clear();
+    paired.clear();
+    using Item = std::pair<double, int>;
+    std::priority_queue<Item, std::vector<Item>, std::greater<Item>> queue;
+    const int c0 = coneCorners[coneCornerOfs[i]];
+    nodes.push_back({c0, 0, -1, -1, 0.0, 0.0});
+    queue.push({0.0, 0});
+    while (!queue.empty()) {
+      const int ni = queue.top().second;
+      queue.pop();
+      const Node nd = nodes[ni];
+      if (!visited.insert(m.l.f[m.c.l[nd.c]]).second) {
+        continue;
+      }
+      int c = nd.c;
+      do {
+        double px, py;
+        offsetTo(nd, c, px, py);
+        const auto it = coneOf.find(m.c.v[c]);
+        if (it != coneOf.end() && it->second > i && std::hypot(px, py) <= reach &&
+            paired.insert(it->second).second)
+        {
+          ConePair pair{i, it->second, {}};
+          for (int k = ni, to = c; k >= 0; to = nodes[k].via, k = nodes[k].parent) {
+            const int from = nodes[k].c;
+            pair.steps.push_back({sys.cornerClass[from],
+                                  sys.cornerClass[to],
+                                  nodes[k].rot + sys.gauge[m.l.f[m.c.l[from]]]});
+          }
+          out.push_back(std::move(pair));
+        }
+        const int e = m.c.e[c], cn = m.c.radial_next[c], via = m.c.next[c];
+        int fa, fb;
+        if (interiorEdge(m, e, fa, fb) && !visited.count(m.l.f[m.c.l[cn]])) {
+          double qx, qy;
+          offsetTo(nd, via, qx, qy);
+          const double d = std::fmin(std::hypot(px, py), std::hypot(qx, qy));
+          if (d <= reach) {
+            const int per = sys.periodEC[e];
+            const int rot = nd.rot + (fa == m.l.f[m.c.l[c]] ? per : -per);
+            nodes.push_back({cn, rot, ni, via, qx, qy});
+            queue.push({d, int(nodes.size()) - 1});
+          }
+        }
+        c = m.c.next[c];
+      } while (c != nd.c);
+    }
+  }
 }
 
 void QuantizeSolver::classifyCones()

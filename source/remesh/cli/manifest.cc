@@ -148,6 +148,8 @@ bool writeManifest(const char *path,
   std::fprintf(f, "    \"quant_cone_lattice\": %s,\n", jb(p.quant_cone_lattice));
   std::fprintf(f, "    \"quant_cone_lock_plus2\": %s,\n", jb(p.quant_cone_lock_plus2));
   std::fprintf(f, "    \"quant_eliminate\": %s,\n", jb(p.quant_eliminate));
+  std::fprintf(f, "    \"quant_lattice_round\": %s,\n", jb(p.quant_lattice_round));
+  std::fprintf(f, "    \"quant_ring_stretch\": %s,\n", Num(p.quant_ring_stretch).s);
   std::fprintf(f, "    \"reproject\": %s,\n", jb(p.reproject));
   std::fprintf(f, "    \"cap_odd_holes\": %s,\n", jb(p.cap_odd_holes));
   std::fprintf(f, "    \"smooth_iterations\": %d,\n", p.smooth_iterations);
@@ -398,7 +400,13 @@ bool writeManifest(const char *path,
   std::fprintf(f, "      \"stiffen_ms\": %s,\n", Num(qz.stiffen_ms).s);
   std::fprintf(f, "      \"tier3_ms\": %s,\n", Num(qz.tier3_ms).s);
   std::fprintf(f, "      \"lock_cones_ms\": %s,\n", Num(qz.lock_cones_ms).s);
-  std::fprintf(f, "      \"elim_ms\": %s\n", Num(qz.elim_ms).s);
+  std::fprintf(f, "      \"elim_ms\": %s,\n", Num(qz.elim_ms).s);
+  std::fprintf(f, "      \"lattice_unknowns\": %d,\n", qz.lattice_unknowns);
+  std::fprintf(f, "      \"lattice_energy\": %s,\n", Num(qz.lattice_energy).s);
+  std::fprintf(f, "      \"rings_found\": %d,\n", qz.rings_found);
+  std::fprintf(f, "      \"rings_held\": %d,\n", qz.rings_held);
+  std::fprintf(f, "      \"rings_refused\": %d,\n", qz.rings_refused);
+  std::fprintf(f, "      \"lattice_collapsed\": %d\n", qz.lattice_collapsed);
   std::fprintf(f, "    },\n");
   // Extraction hole accounting (Tier 6): why each residual output boundary rim
   // was capped or left open.

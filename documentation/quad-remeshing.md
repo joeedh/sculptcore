@@ -246,7 +246,8 @@ field/fit_density.*    quad sizes fitted to the cross field
 field/singularity_adjust.*  M3 fixed-period Poisson curl reduction
 param/cut_graph.*      M4 cut-graph construction
 param/seamless_param.* M4 seamless (u,v) parametrization
-quantize/quantize_ilp.*  M5 integer-grid quantization (spiral elimination)
+quantize/quantize_ilp.*  M5 integer-grid quantization (spiral elimination);
+                         _lattice rounds all integers together, _rings traces lines
 quantize/t_mesh.*      M5 T-mesh / class-space support
 extract/quad_extract.* M6 QEx-style quad extraction
 extract/reproject.*    M6 BVH snap-to-surface + Laplacian relax

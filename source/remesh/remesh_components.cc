@@ -364,6 +364,12 @@ void mergeComponentReport(RemeshRunReport &dst, const RemeshRunReport &src, bool
     dq.elim_closure_exact = dq.elim_closure_exact && sq.elim_closure_exact;
     dq.elim_aborted = dq.elim_aborted || sq.elim_aborted;
     dq.elim_ms += sq.elim_ms;
+    dq.lattice_unknowns += sq.lattice_unknowns;
+    dq.lattice_energy += sq.lattice_energy;
+    dq.rings_found += sq.rings_found;
+    dq.rings_held += sq.rings_held;
+    dq.rings_refused += sq.rings_refused;
+    dq.lattice_collapsed += sq.lattice_collapsed;
     dq.elim_selftest_failures += sq.elim_selftest_failures;
     dq.elim_derived_gap_max = std::fmax(dq.elim_derived_gap_max, sq.elim_derived_gap_max);
     dq.elim_derived_gap_sum += sq.elim_derived_gap_sum;

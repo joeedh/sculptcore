@@ -556,6 +556,13 @@ bool execRemeshVerb(Scene &scene,
         st.elim_derived_gap_max,
         st.elim_pivot_gap_max,
         st.elim_ms);
+    std::printf("[remesh_quantize:lattice] unknowns=%d energy=%.4g rings=%d held=%d "
+                "refused=%d\n",
+                st.lattice_unknowns,
+                st.lattice_energy,
+                st.rings_found,
+                st.rings_held,
+                st.rings_refused);
     std::fflush(stdout);
     return true;
   }

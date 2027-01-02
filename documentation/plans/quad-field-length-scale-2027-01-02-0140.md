@@ -407,6 +407,9 @@ strips that close with the lattice off and wind with it on, and check whether ro
 between opposite sides of a region. If those offsets are the cause, penalize them in the rounding. Gate
 against 5b with the same list. The `fast` preset stays exempt, because direct rounding ignores the lattice.
 
+The investigation is done. Its results are in § "Why strips get long" below. It led to a different switch,
+`quant_lattice_round` with `quant_ring_stretch`, which is off by default and would replace `quant_cone_lattice` here.
+
 Gates for 5a and 5b, as medians over the three target counts, on every model and fixture:
 
 - irregular vertices: 5a and 5b together give at most half of the baseline on organic models, and neither step is worse on
@@ -440,6 +443,59 @@ change no default, so these misses do not block them.
 Eye, mouth and limb loops need information that is not in the curvature. Guide strokes already reach
 the field as hard constraints, and Phase 3 is what makes them survive into the output. A separate
 plan covers how strokes are drawn and how a learned field would supply them.
+
+## Why strips get long
+
+The investigation followed grid lines over each map until they came back near their start. On an artist mesh most of
+them close into a ring. With `field_feature_length 5`, `field_keep_targets` and `fit_density` most of them land a few
+quads beside their start, and the strip goes round again. The share that closes is 0.92 on the artist's Ace mesh and 0.86 on the
+artist's dragon, against 0.30 and 0.26 for the remesher.
+
+Before rounding, about half of Ace's returning lines miss by less than half a quad, so rounding could close them.
+It does not, because it places one cone at a time and no step looks at a whole line. Offsets between neighboring irregular vertices
+are not the cause. Part of the gap comes from the directions: with the artist's own directions
+the rounding closes 0.62 on Ace and 0.71 on the dragon.
+
+Two switches came out of this, both off by default:
+
+- `quant_lattice_round` rounds all free integers of the elimination mode together (quantize_ilp_lattice.cc). The map's energy is a
+  quadratic in 300 to 600 integers, and a lattice reduction makes those nearly independent before rounding. Rockerarm's rounding
+  energy drops from 289 with cone-by-cone rounding of the same problem to 11. Alone, it makes strips longer.
+- `quant_ring_stretch` adds the rings (quantize_ilp_rings.cc traces them). A line's miss is an exact integer combination of the
+  free integers. It is held at zero if that costs less than the allowed stretch. 0.12 worked best of 0.06, 0.12, 0.25 and 0.4.
+
+Rounding everything together forces each cone onto a lattice point, and the first version merged cones less than a quad apart. Fox went from
+37 to 434 folds and lost a third of its quads. Pairs of cones within 3 quads that merge or swap sides are now
+held apart, also as exact relations, and the best of several rounds is kept.
+
+Medians over the three target counts, the three options above without and with `quant_lattice_round` and
+`quant_ring_stretch 0.12`:
+
+| Model | Irregular | Lines that close | Crossed twice | Longest strip | Folds |
+|---|---|---|---|---|---|
+| Ace | 301 → 196 | 0.30 → 0.63 | 3.6% → 6.1% | 0.19 → 0.35 | 15 → 15 |
+| Dragon | 281 → 166 | 0.26 → 0.67 | 4.2% → 4.2% | 0.24 → 0.28 | 9 → 6 |
+| Fox | 481 → 361 | 0.17 → 0.31 | 6.3% → 13.5% | 0.15 → 0.46 | 23 → 39 |
+| Anime girl | 328 → 244 | 0.48 → 0.58 | 5.7% → 6.2% | 0.28 → 0.40 | 179 → 211 |
+| Anime girl, manifold | 330 → 248 | 0.64 → 0.59 | 4.1% → 9.5% | 0.22 → 0.54 | 49 → 125 |
+| Rockerarm | 98 → 46 | 0.13 → 0.60 | 22% → 24% | 0.84 → 0.90 | 0 → 0 |
+| Fandisk | 63 → 38 | 0.00 → 0.39 | 9% → 41% | 0.31 → 1.24 | 0 → 1 |
+| Parts | 32 → 24 | 0.35 → 0.77 | 37% → 12% | 0.62 → 0.50 | 0 → 0 |
+| Simple closed | 23 → 29 | 0.30 → 0.63 | 18% → 7% | 0.80 → 0.47 | 3 → 3 |
+| Sphere | 4 → 8 | 0.01 → 0.20 | 22% → 46% | 0.78 → 1.28 | 0 → 0 |
+
+The output has 0 to 4 faces that are not quads, where it had up to 21, and the quad count lands within 4% of the target on all but
+the simple shapes. Cylinders improve on every number. The artist meshes have a longest strip of 0.09 (Ace) and 0.12 (dragon).
+Mean distance to the input rises by 7 to 17%, part of which comes from the lower quad count.
+
+Conclusions for Phase 5:
+
+- The switches are not ready to be defaults. Fandisk, the sphere, fox and the manifold anime girl fail the gates above on
+  crossed-twice share or folds.
+- On Ace and the dragon, the single strips that wound around a whole leg or forearm are gone from the pictures.
+- More lines close, but the strips that still wind are longer, because fewer irregular vertices stop them. Fandisk's lines miss by 3 to 8 quads before
+  rounding, so its winding is in the directions, and a higher ring stretch does not remove it.
+- The next step for strips is therefore in the field: choose directions whose lines return to their start.
 
 ## Out of scope
 
