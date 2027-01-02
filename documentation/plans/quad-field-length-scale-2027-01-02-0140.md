@@ -294,6 +294,13 @@ Baseline for later gates, as medians over 97%, 100% and 103% of the target:
 Gate: with the switch off, output is byte-identical to Phase 2. The switch must not become a default
 without Phase 4, because at today's weights it raises folds on Ace from 473 to 746.
 
+Status: built. With the switch off, 42 of 42 runs are byte-identical to Phase 2. An edge between two hard faces is not
+crossable, and the planted pair next to a stroke cancels. The pull is stored in its own layer, `.remesh.f.field_pull`,
+so the agreement numbers keep their meaning.
+
+With the switch on alone, the final agreement with the targets rises (fandisk 0.74 to 0.95, rockerarm 0.77 to 0.95), but
+fox-2k goes from 70 to 1224 folds and from 410 to 1092 irregular vertices. This confirms that it needs Phase 4.
+
 ### Phase 4: weights
 
 1. `CrossFieldParams` gains `target_edge_length`, `feature_length` (`ℓ`) and `crease_weight`. `RemeshParams`
@@ -321,6 +328,59 @@ without Phase 4, because at today's weights it raises folds on Ace from 473 to 7
      an unchanged count;
    - a mesh with 8:1 triangles stays within 5° of its even version. If that fails, weight each edge by
      area over squared distance, as fit_density.cc does, scaled to 1 on equilateral triangles.
+
+Status: built, in two commits.
+
+**The first commit changes default results.** It holds the region direction and the unsmoothed flatness test. Capped
+cylinders at 1 and 10 sweeps used to fail in 6 of 12 runs, and now all 18 runs at 0, 1 and 10 sweeps give a mesh.
+Medians against the baseline above:
+
+- Irregular vertices fall on fandisk (160 to 57), fandisk-rotated (200 to 67) and open-sheet (54 to 0), and rise
+  on rockerarm (161 to 197). The sculpts change by less than 9%.
+- Quads crossed twice fall on rockerarm (20% to 10%), and rise on fandisk (12% to 26%), parts (22% to 34%) and the
+  ringed cylinder at 210 quads (21% to 34%). The three fandisk runs range from 12% to 56%.
+- Folds on fox-2k go from 70 to 106, inside the range of its baseline runs (60 to 170).
+- One of three fox runs (97% of the target) has no valid grid, where the baseline had three of three. Its residual of 0.35 is there
+  before fold repair starts, so Phase 2 does not cover it. Eight more targets between 95% and 105% are
+  all valid, before and after the change. One miss in 11 is too few to tell a regression from chance.
+
+**The second commit adds the weights**, behind `field_feature_length`. With it at 0, 42 of 42 runs are byte-identical to
+the first commit. Differences from the steps above:
+
+- The 8:1 test failed with one weight per edge: one of the two stretched meshes had 16 extra cones, and only 53% of its area was
+  within 5°. Area over squared distance gave 8 cones and 77%. Edge length over the distance between face centres,
+  measured across the edge, gives none and 95%, so that is the weight used. The re-solves use it too.
+- A flat or creased face also marks a shape as not round. Otherwise a cube would count as round and lose its directions.
+- On a clean sphere the field has 8 cones, but the output shows 4 to 6 irregular vertices, because the other cones
+  become triangles. `irregular_interior_verts` does not count triangles. The corpus models have about 40 at most, and the
+  new setup lowers the count or leaves it level.
+
+Measured with `field_feature_length` 5, `field_keep_targets` and `fit_density` on, and the lattice off. Medians over
+97%, 100% and 103% of the target, against the baseline above:
+
+| asset | quads | irregular | crossed twice | longest strip | agreement, final | folds | holes | distance |
+|---|---|---|---|---|---|---|---|---|
+| anime-girl | 17826 | 1029 to 328 | 5.6% to 5.7% | 14% to 28% | 0.54 to 0.62 | 355 to 179 | 8 to 3 | -4% |
+| anime-girl-manifold | 16752 | 1017 to 330 | 6.0% to 4.1% | 18% to 22% | 0.48 to 0.62 | 155 to 49 | 1 | +3% |
+| fandisk | 15611 | 160 to 63 | 11.8% to 9.0% | 42% to 31% | 0.74 to 0.99 | 0 | 0 | +9% |
+| fandisk-rotated | 15628 | 200 to 59 | 11.0% to 14.7% | 43% to 63% | 0.60 to 0.99 | 2 to 0 | 0 | +1% |
+| fox | 17965 | 1213 to 481 | 5.3% to 6.3% | 17% to 14% | 0.30 to 0.46 | 55 to 23 | 2 to 1 | +4% |
+| fox-2k | 2296 | 410 to 263 | 13.1% to 15.7% | 33% to 37% | 0.16 to 0.36 | 70 to 155 | 1 | -5% |
+| rockerarm | 16807 | 161 to 98 | 20.1% to 22.0% | 51% to 84% | 0.77 to 0.91 | 4 to 0 | 0 | +12% |
+| ace | 25436 | 1072 to 301 | 4.1% to 3.6% | 11% to 19% | 0.55 to 0.78 | 139 to 15 | 8 to 5 | +8% |
+| dragon | 19621 | 864 to 281 | 4.5% to 4.2% | 12% to 24% | 0.45 to 0.76 | 244 to 9 | 4 to 2 | -4% |
+
+All 63 runs have a valid grid. The mean direction error against the artist falls from 11.9° to 7.2° on Ace and from 14.2° to
+7.0° on the dragon, and the share of area over 20° from 18% to 10% and from 25% to 8%. The distances are not adjusted for
+the quad count, which is lower on most of these models.
+
+What this leaves for Phase 5:
+
+- The longest strip grows on seven of the nine models, most on rockerarm and the dragon.
+- Folds double on fox-2k.
+- Capped cylinders gain irregular vertices (4 to 20 in the worst case), while their quads crossed twice fall.
+- The clean sphere goes from 9% to 22% crossed twice. Its smoothest field can put the cones anywhere.
+- Ace is at 301 irregular vertices, against a limit of 300.
 
 ### Phase 5: defaults
 
