@@ -22,9 +22,10 @@ struct CrossFieldParams;
  * smoothness weight of one edge. */
 inline constexpr double kHardPinWeight = 1.0e3;
 
-/* One face's constraint. (cx, cy) is exp(i·4·φ) in the face frame; (0,0) means
- * unconstrained. is_hard faces are pinned (solver fixes c_f to the target);
- * soft faces add a quadratic data term scaled by weight. */
+/* One face's constraint. (cx, cy) is exp(i·4·φ) in the face frame, and is shorter
+ * than 1 where the targets it averages disagree; (0,0) means unconstrained. is_hard faces
+ * are pinned (solver fixes c_f to the target); soft faces add a quadratic data term
+ * scaled by weight. */
 struct FaceConstraint {
   float cx = 0.0f, cy = 0.0f;
   float weight = 0.0f;

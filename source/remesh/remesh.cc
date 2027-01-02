@@ -291,6 +291,10 @@ static mesh::Mesh *quadRemeshAttempt(mesh::Mesh &input,
   cp.curvature_smooth_lambda = params.curvature_smooth_lambda;
   cp.field_smoothness = params.field_smoothness;
   cp.curvature_weight = params.curvature_weight;
+  cp.feature_length = params.field_feature_length;
+  cp.target_edge_length = L_quad;
+  cp.crease_weight = params.crease_weight;
+  cp.use_density = params.use_density && !params.auto_density;
   CrossFieldStats cfs = computeCrossField(*work, cp);
   if (report) {
     report->cross_field = StageStatus::Ok;

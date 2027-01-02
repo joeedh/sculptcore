@@ -11,6 +11,7 @@
 #include "eigen/include/eigen5/Eigen/Sparse"
 #include "eigen/include/eigen5/Eigen/SparseCholesky"
 
+#include <algorithm>
 #include <cmath>
 #include <complex>
 #include <vector>
@@ -49,6 +50,33 @@ void faceFrame(Mesh &m, int f, float3 &X, float3 &Y, float3 &N)
     X = tl > 1e-12f ? t * (1.0f / tl) : float3(1, 0, 0);
   }
   Y = N.cross(X);
+}
+
+/** Edge length over the distance between the centres of its faces, measured across the
+ * edge and scaled to 1 on equilateral triangles. */
+static double edgeShapeWeight(Mesh &m, int e, int fa, int fb)
+{
+  const float3 a = m.v.co[m.e.vs[e][0]];
+  float3 dir = m.v.co[m.e.vs[e][1]] - a;
+  const double len = double(dir.length());
+  if (len < 1e-20) {
+    return 1.0;
+  }
+  dir = dir * float(1.0 / len);
+  double across = 0.0;
+  for (int f : {fa, fb}) {
+    float3 centre(0.0f, 0.0f, 0.0f);
+    int c0 = m.l.c[m.f.l[f]], cc = c0, n = 0;
+    do {
+      centre += m.v.co[m.c.v[cc]] - a;
+      n++;
+      cc = m.c.next[cc];
+    } while (cc != c0);
+    centre = centre * (1.0f / float(n));
+    across += double((centre - dir * centre.dot(dir)).length());
+  }
+  // The limits keep slivers from making the system too stiff to solve.
+  return std::clamp(len / std::fmax(across * std::sqrt(3.0), 1e-3 * len), 1e-3, 1e3);
 }
 
 CrossFieldStats computeCrossField(Mesh &m, const CrossFieldParams &params)
@@ -98,7 +126,9 @@ CrossFieldStats computeCrossField(Mesh &m, const CrossFieldParams &params)
   // |c_a·exp(i4ρ) − c_b|², plus per-face data terms (hard pin / soft pull) and
   // a tiny Tikhonov shift to keep it SPD.
   std::vector<Eigen::Triplet<cd>> trips;
-  const double wsmooth = double(params.field_smoothness);
+  const bool by_length = params.feature_length > 0.0f && params.target_edge_length > 0.0f;
+  BuiltinAttr<float, ".remesh.e.field_smooth", AttrFlag::TEMP> smooth;
+  smooth.ensure(m.e.attrs);
   int num_interior_edges = 0;
 
   for (int e : m.e) {
@@ -118,6 +148,8 @@ CrossFieldStats computeCrossField(Mesh &m, const CrossFieldParams &params)
     int ia = f2i[fa], ib = f2i[fb];
     double rho = edgeAngle(e, fb) - edgeAngle(e, fa);
     cd t = std::polar(1.0, 4.0 * rho); // exp(i·4·ρ)
+    smooth[e] = by_length ? float(edgeShapeWeight(m, e, fa, fb)) : 1.0f;
+    const double wsmooth = double(params.field_smoothness) * double(smooth[e]);
 
     trips.emplace_back(ia, ia, cd(wsmooth, 0.0));
     trips.emplace_back(ib, ib, cd(wsmooth, 0.0));

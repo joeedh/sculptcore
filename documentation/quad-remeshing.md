@@ -151,7 +151,7 @@ Cross field (M1/M2 + Tiers 2/4/5/7):
 | field | default | meaning |
 |-------|---------|---------|
 | `use_curvature`       | `true` | soft-align the field to principal curvature |
-| `use_sharp_features`  | `true` | hard-pin the field to sharp edges + open boundaries |
+| `use_sharp_features`  | `true` | hard-pin the field to sharp edges + open boundaries (sharp edges only pull when `field_feature_length` is above `0`) |
 | `sharp_angle`         | `0.785` (~45°) | dihedral threshold (radians) for "sharp" |
 | `feature_hysteresis`  | `0.0` | Tier 7a: weak-tag band (radians) below `sharp_angle`; weak edges tag sharp only when vertex-connected to a strong one |
 | `feature_min_chain`   | `0` | Tier 7b: drop tagged chains shorter than n edges unless junction/boundary-anchored; `0` = off |
@@ -159,6 +159,9 @@ Cross field (M1/M2 + Tiers 2/4/5/7):
 | `curvature_smooth_lambda` | `0.5` | Tier 2a: per-sweep blend `0..1` |
 | `field_smoothness`    | `1.0` | Tier 4: per-edge smoothness weight of the field solve |
 | `curvature_weight`    | `1.0` | Tier 4: soft curvature-alignment scale (the other half of the tradeoff). Measured as 30 to 100 times too strong on sculpts, see [`research/quad-remesh-cone-origins.md`](research/quad-remesh-cone-origins.md) |
+| `field_keep_targets`  | `false` | keep the curvature and crease pulls when the field is solved again with its quarter turns fixed. Without it that second solve only smooths, and most of the alignment is lost |
+| `field_feature_length` | `0.0` | length, in output quad edges, over which curvature and creases hold against smoothness. `0` weights every input face alike, so the field depends on the input's density. Above `0` a curved face pulls by its area, sharp edges pull by their length and no longer pin, and open edges and guide strokes still pin. Use it with `field_keep_targets`. It changes the meaning of `curvature_weight`, which then scales a pull per area: with a length of 5, a weight of 0.03 acts like a length of 29 |
+| `crease_weight`       | `1.0` | pull of a sharp edge when `field_feature_length` is above `0` |
 | `singularity_cancel`  | `true` | Tier 5: annihilate opposite-index pole pairs the output lattice can't represent |
 | `singularity_cancel_max_sep` | `1.5` | Tier 5: pair gate, quad-edge lengths (geodesic) |
 
@@ -406,6 +409,11 @@ remesh_cli --input <obj> [options]
   --curvature <0|1>       align field to curvature (default 1)
   --sharp <0|1>           pin field to sharp edges/boundaries (default 1)
   --sharp-angle <float>   sharp dihedral threshold, radians (default 0.785)
+  --field-keep-targets <0|1>  keep curvature and crease pulls in the second field
+                          solve (default 0)
+  --field-feature-length <f>  length in quad edges over which curvature and
+                          creases hold (default 0, off)
+  --crease-weight <f>     pull of a sharp edge with a feature length (default 1)
   --density <0|1>         use per-vertex density map (default 0)
   --fit-density <0|1>     fit the quad sizes to the cross field (default 0)
   --fit-density-detail <f>  pull toward the detail size (default 0.002)

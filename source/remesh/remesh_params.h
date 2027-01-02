@@ -155,6 +155,12 @@ struct RemeshParams {
   /** Keeps the pull toward curvature, creases and strokes in the solves that follow
    * the field solve. Off lets those solves turn the whole field for smoothness. */
   bool field_keep_targets = false;
+  /** Length in quad edges over which curvature and creases hold against smoothness.
+   * 0 weights every face alike, so the field depends on the input's density. Above 0
+   * it works best with field_keep_targets. curvature_weight then scales a pull per
+   * area, so with a length of 5 a weight of 0.03 acts like a length of 29. */
+  float field_feature_length = 0.0f;
+  float crease_weight = 1.0f; // pull of a sharp edge when field_feature_length > 0
 
   /* Tier 5: after the M3 re-solve, annihilate opposite-index singularity pairs
    * closer than singularity_cancel_max_sep quad-edge-lengths (geodesic) — noise

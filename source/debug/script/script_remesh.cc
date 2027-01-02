@@ -130,6 +130,7 @@ bool execRemeshVerb(Scene &scene,
   if (verb == "remesh") {
     /* remesh [target=..] [target_quads=N] [curvature=1] [sharp=1]
      *        [sharp_angle=..] [smoothness=..] [curvature_weight=..] [keep_targets=0]
+     *        [feature_length=0] [crease_weight=..]
      *        [curvature_smooth_iters=..] [curvature_smooth_lambda=..]
      *        [density=0] [reproject=1] [smooth=N] [smooth_strength=..] [seed=N]
      * Replaces scene.mesh with the feature-aligned quad remesh of it. */
@@ -147,6 +148,9 @@ bool execRemeshVerb(Scene &scene,
     params.field_smoothness = getFloat(args, "smoothness", params.field_smoothness);
     params.curvature_weight = getFloat(args, "curvature_weight", params.curvature_weight);
     params.field_keep_targets = getBool(args, "keep_targets", params.field_keep_targets);
+    params.field_feature_length =
+        getFloat(args, "feature_length", params.field_feature_length);
+    params.crease_weight = getFloat(args, "crease_weight", params.crease_weight);
     params.curvature_smooth_iters =
         getInt(args, "curvature_smooth_iters", params.curvature_smooth_iters);
     params.curvature_smooth_lambda =
@@ -297,7 +301,8 @@ bool execRemeshVerb(Scene &scene,
   if (verb == "remesh_cross_field") {
     /* remesh_cross_field [curvature=..] [sharp=..] [sharp_angle=..]
      * [curvature_weight=..] [smoothness=..] [curvature_smooth_iters=..]
-     * [curvature_smooth_lambda=..] — solve the 4-RoSy cross field; prints face
+     * [curvature_smooth_lambda=..] [feature_length=..] [target_edge_length=..]
+     * [crease_weight=..] — solve the 4-RoSy cross field; prints face
      * count, singularity count, Σ index (== 4χ) and whether the eigen fallback
      * ran. */
     if (!scene.mesh) {
@@ -315,6 +320,9 @@ bool execRemeshVerb(Scene &scene,
         getInt(args, "curvature_smooth_iters", cfp.curvature_smooth_iters);
     cfp.curvature_smooth_lambda =
         getFloat(args, "curvature_smooth_lambda", cfp.curvature_smooth_lambda);
+    cfp.feature_length = getFloat(args, "feature_length", cfp.feature_length);
+    cfp.target_edge_length = getFloat(args, "target_edge_length", cfp.target_edge_length);
+    cfp.crease_weight = getFloat(args, "crease_weight", cfp.crease_weight);
     cfp.seed = (uint32_t)getInt(args, "seed", (int)cfp.seed);
     remesh::CrossFieldStats st = remesh::computeCrossField(m, cfp);
     long chi = long(m.v.count) - long(m.e.count) + long(m.f.count);

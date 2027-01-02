@@ -48,6 +48,9 @@ constexpr float REGION_COS = 0.99984770f;
 constexpr float OUTLINE_COS = 0.86602540f;
 // Below this mean length the outline has no common direction, as on a round cap.
 constexpr double OUTLINE_MIN_LEN = 0.3;
+// A surface whose mean anisotropy is below this is nearly round, and its curvature
+// directions are noise.
+constexpr double ROUND_ANISO = 0.01;
 
 /** Writes to @p dir, for each face of a planar region that holds a flat face, the
  * direction its field should take. That is the mean direction of the region's outline
@@ -210,6 +213,20 @@ void gatherConstraints(Mesh &m,
     planarRegionDirs(m, flat_face, flat_dir);
   }
 
+  // Weights by length. See CrossFieldParams::feature_length.
+  const double feature =
+      double(params.feature_length) * double(params.target_edge_length);
+  const bool by_length = params.feature_length > 0.0f && params.target_edge_length > 0.0f;
+  const bool have_density =
+      by_length && params.use_density &&
+      m.v.attrs.has(AttrType::FLOAT, litestl::util::string(".remesh.v.density"));
+  BuiltinAttr<float, ".remesh.v.density"> density;
+  if (have_density) {
+    density.ensure(m.v.attrs);
+  }
+  double area_sum = 0.0, aniso_sum = 0.0;
+  bool nearly_round = by_length && params.use_curvature;
+
   for (int f : m.f) {
     float3 X, Y, N;
     faceFrame(m, f, X, Y, N);
@@ -257,11 +274,14 @@ void gatherConstraints(Mesh &m,
     // and a +1 cone on the cap axis makes a circumferential body loop wind 360°,
     // collapsing the cylinder-body param. Flat caps follow their region instead
     // (cones move to the rim, keeping the body griddable).
-    if (params.use_sharp_features && !flat) {
+    if ((params.use_sharp_features || by_length) && !flat) {
       int c0 = m.l.c[m.f.l[f]], cc = c0;
       do {
         int e = m.c.e[cc];
-        if (e != ELEM_NONE && (is_sharp[e] || is_boundary[e])) {
+        int cr = m.c.radial_next[cc];
+        bool pin = by_length ? cr == cc || m.c.radial_next[cr] != cc
+                             : e != ELEM_NONE && (is_sharp[e] || is_boundary[e]);
+        if (pin) {
           float3 d = m.v.co[m.e.vs[e][1]] - m.v.co[m.e.vs[e][0]];
           if (d.length() > 1e-12f) {
             float ang = std::atan2(d.dot(Y), d.dot(X));
@@ -279,6 +299,7 @@ void gatherConstraints(Mesh &m,
       float len = std::sqrt(hx * hx + hy * hy);
       if (len > 1e-8f)
         out[f] = FaceConstraint{hx / len, hy / len, 1.0f, true};
+      nearly_round = false;
       continue;
     }
 
@@ -290,6 +311,49 @@ void gatherConstraints(Mesh &m,
       float cx, cy;
       cross4(ang, cx, cy);
       out[f] = FaceConstraint{cx, cy, FLAT_W, false};
+      nearly_round = false;
+      continue;
+    }
+
+    if (by_length) {
+      double d = 0.0;
+      double tx = 0.0, ty = 0.0, weight = 0.0;
+      int corners = 0;
+      int c0 = m.l.c[m.f.l[f]], cc = c0;
+      do {
+        int e = m.c.e[cc];
+        d += have_density ? std::fmax(double(density[m.c.v[cc]]), 1e-6) : 1.0;
+        corners++;
+        if (params.use_sharp_features && is_sharp[e]) {
+          float3 dir = m.v.co[m.e.vs[e][1]] - m.v.co[m.e.vs[e][0]];
+          double w = double(params.crease_weight) * dir.length() / feature;
+          double ang = 4.0 * std::atan2(double(dir.dot(Y)), double(dir.dot(X)));
+          tx += w * std::cos(ang);
+          ty += w * std::sin(ang);
+          weight += w;
+          nearly_round = false;
+        }
+        cc = m.c.next[cc];
+      } while (cc != c0);
+      d /= double(corners);
+      tx *= std::sqrt(d);
+      ty *= std::sqrt(d);
+      weight *= std::sqrt(d);
+
+      if (nverts > 0) {
+        double area = 0.5 * double(mesh::faceNewellNormal(m, f).length());
+        double w = double(params.curvature_weight) * d * area / (feature * feature);
+        double aniso = std::sqrt(double(sx) * sx + double(sy) * sy) / nverts;
+        tx += w * sx / nverts;
+        ty += w * sy / nverts;
+        weight += w * aniso;
+        area_sum += area;
+        aniso_sum += area * aniso;
+      }
+      if (weight > 0.0) {
+        out[f] =
+            FaceConstraint{float(tx / weight), float(ty / weight), float(weight), false};
+      }
       continue;
     }
 
@@ -301,6 +365,13 @@ void gatherConstraints(Mesh &m,
         out[f] = FaceConstraint{
             sx / len, sy / len, params.curvature_weight * len / float(nverts), false};
       }
+    }
+  }
+
+  // Only curved faces with soft pulls are left here, so nothing else is dropped.
+  if (nearly_round && aniso_sum < ROUND_ANISO * area_sum) {
+    for (int f : m.f) {
+      out[f] = FaceConstraint{};
     }
   }
 

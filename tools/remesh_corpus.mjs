@@ -118,6 +118,9 @@ function parseArgs(argv) {
     else if (k === '--quant-eliminate') a.quantEliminate = next() !== '0'
     else if (k === '--cap-odd') a.capOdd = next() !== '0'
     else if (k === '--field-keep-targets') a.fieldKeepTargets = next() !== '0'
+    else if (k === '--field-feature-length') a.fieldFeatureLength = parseFloat(next())
+    else if (k === '--crease-weight') a.creaseWeight = parseFloat(next())
+    else if (k === '--curvature-weight') a.curvatureWeight = parseFloat(next())
     else if (k === '--singularity-cancel-max-sep') a.cancelMaxSep = parseFloat(next())
     else if (k === '--preset') a.preset = next()
     else if (k === '--list') a.list = true
@@ -161,6 +164,9 @@ function usage() {
   --seam-relax-iters <int>         M5 Tier-1b seam relaxation rounds (-1 = default)
   --local-untangle-iters <int>     M5 Tier-3 local untangle steps (-1 = default)
   --field-keep-targets <0|1>       keep curvature/crease pull after the field solve
+  --field-feature-length <f>       curvature/crease hold length in quad edges (0 off)
+  --crease-weight <f>              pull of a sharp edge with a feature length
+  --curvature-weight <f>           curvature pull
   --cone-lattice <0|1>             M5 cone locks to Z^2 (quad-cone-lattice plan)
   --cone-lock-plus2 <0|1>          also lock index +2 cones
   --quant-eliminate <0|1>          M5 closure elimination (round free unknowns only)
@@ -395,6 +401,9 @@ async function main() {
   if (args.seamRelaxIters != null) globalParams['seam-relax-iters'] = args.seamRelaxIters
   if (args.localUntangleIters != null) globalParams['local-untangle-iters'] = args.localUntangleIters
   if (args.fieldKeepTargets != null) globalParams['field-keep-targets'] = args.fieldKeepTargets ? 1 : 0
+  if (args.fieldFeatureLength != null) globalParams['field-feature-length'] = args.fieldFeatureLength
+  if (args.creaseWeight != null) globalParams['crease-weight'] = args.creaseWeight
+  if (args.curvatureWeight != null) globalParams['curvature-weight'] = args.curvatureWeight
   if (args.coneLattice != null) globalParams['cone-lattice'] = args.coneLattice ? 1 : 0
   if (args.coneLockPlus2 != null) globalParams['cone-lock-plus2'] = args.coneLockPlus2 ? 1 : 0
   if (args.quantEliminate != null) globalParams['quant-eliminate'] = args.quantEliminate ? 1 : 0

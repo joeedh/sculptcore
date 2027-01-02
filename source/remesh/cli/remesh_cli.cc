@@ -230,6 +230,10 @@ void usage()
       "  --curvature-weight <f>   soft curvature-alignment scale (default 1)\n"
       "  --field-keep-targets <0|1>  keep curvature/crease pull after the field solve "
       "(default 0)\n"
+      "  --field-feature-length <f>  length in quad edges over which curvature and "
+      "creases hold (default 0, off)\n"
+      "  --crease-weight <f>      pull of a sharp edge with a feature length (default "
+      "1)\n"
       "  --singularity-cancel <0|1>  cancel sub-resolution pole pairs (default 1)\n"
       "  --singularity-cancel-max-sep <f>  pair gate, quad-edge units "
       "(default 1.5)\n"
@@ -410,6 +414,10 @@ int main(int argc, char **argv)
       params.curvature_weight = float(std::atof(next("--curvature-weight")));
     else if (a == "--field-keep-targets")
       params.field_keep_targets = toBool(next("--field-keep-targets"));
+    else if (a == "--field-feature-length")
+      params.field_feature_length = float(std::atof(next("--field-feature-length")));
+    else if (a == "--crease-weight")
+      params.crease_weight = float(std::atof(next("--crease-weight")));
     else if (a == "--singularity-cancel")
       params.singularity_cancel = toBool(next("--singularity-cancel"));
     else if (a == "--singularity-cancel-max-sep")

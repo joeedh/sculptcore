@@ -509,6 +509,14 @@ void RemeshUi::drawPanel()
   ImGui::Checkbox("keep field targets", &P.field_keep_targets);
   tip("Keep the pull toward curvature, creases and strokes in the solves after "
       "the field solve. Off lets them turn the whole field for smoothness.");
+  ImGui::SliderFloat("feature length", &P.field_feature_length, 0.0f, 20.0f, "%.1f");
+  tip("Length in quad edges over which curvature and creases hold against "
+      "smoothness. 0 weights every input face alike, so the field depends on the "
+      "input's density.");
+  ImGui::BeginDisabled(P.field_feature_length <= 0.0f);
+  ImGui::SliderFloat("crease weight", &P.crease_weight, 0.0f, 8.0f, "%.2f");
+  tip("Pull of a sharp edge toward its own direction, when feature length is set.");
+  ImGui::EndDisabled();
   ImGui::Checkbox("singularity cancel", &P.singularity_cancel);
   tip("Tier 5: cancel +1/-1 pole pairs closer than the gate below by flipping "
       "edge periods along the geodesic path between them, then re-solving the "

@@ -107,6 +107,7 @@ struct PhaseSolveResult {
 
 /* Fixed-period smoothest-phase Poisson re-solve; optional per-edge period
  * deltas (period flips) are added to the implied periods before assembly.
+ * Edges are weighted by .remesh.e.field_smooth when that layer exists.
  * target_steps > 0 also keeps the pulls of .remesh.f.field_pull and caps the
  * iteration that this needs.
  * Rewrites .remesh.f.theta / .remesh.e.period / .remesh.v.pole_index. */
@@ -141,11 +142,17 @@ PhaseSolveResult solvePhaseField(Mesh &m,
   theta.ensure(m.f.attrs);
 
   // Smoothest-phase Poisson solve with the period jumps held fixed: minimize
-  // Σ_e (θ_b − θ_a − c_e)², c_e = ρ_e + (π/2)·p_e. Matrix is the face dual-graph
+  // Σ_e s_e (θ_b − θ_a − c_e)², c_e = ρ_e + (π/2)·p_e. Matrix is the face dual-graph
   // Laplacian (constant); a tiny Tikhonov shift fixes its constant null space.
   std::vector<Eigen::Triplet<double>> trips;
   Eigen::VectorXd d = Eigen::VectorXd::Zero(N);
-  double c2 = 0.0; // sum of c_e^2, the constant of the smoothness energy
+  const bool shaped =
+      m.e.attrs.has(AttrType::FLOAT, litestl::util::string(".remesh.e.field_smooth"));
+  BuiltinAttr<float, ".remesh.e.field_smooth", AttrFlag::TEMP> smooth;
+  if (shaped) {
+    smooth.ensure(m.e.attrs);
+  }
+  double c2 = 0.0; // sum of s_e c_e^2, the constant of the smoothness energy
   for (int e : m.e) {
     int fa, fb;
     if (!interiorEdge(m, e, fa, fb)) {
@@ -160,13 +167,14 @@ PhaseSolveResult solvePhaseField(Mesh &m,
     }
     double c_e = rho + HALF_PI * p;
 
-    trips.emplace_back(ia, ia, 1.0);
-    trips.emplace_back(ib, ib, 1.0);
-    trips.emplace_back(ia, ib, -1.0);
-    trips.emplace_back(ib, ia, -1.0);
-    d[ia] -= c_e;
-    d[ib] += c_e;
-    c2 += c_e * c_e;
+    const double s_e = shaped ? double(smooth[e]) : 1.0;
+    trips.emplace_back(ia, ia, s_e);
+    trips.emplace_back(ib, ib, s_e);
+    trips.emplace_back(ia, ib, -s_e);
+    trips.emplace_back(ib, ia, -s_e);
+    d[ia] -= s_e * c_e;
+    d[ib] += s_e * c_e;
+    c2 += s_e * c_e * c_e;
   }
   for (int i = 0; i < N; i++) {
     trips.emplace_back(i, i, gauge_eps);
@@ -203,7 +211,7 @@ PhaseSolveResult solvePhaseField(Mesh &m,
     for (int f : m.f) {
       x[f2i[f]] = double(theta[f]);
     }
-    // Sum of (x_b - x_a - c_e)^2 + eps x^2 + w (1 - cos 4(x - t)) / 8. L holds the
+    // Sum of s_e (x_b - x_a - c_e)^2 + eps x^2 + w (1 - cos 4(x - t)) / 8. L holds the
     // pulls too, so they are taken out of its quadratic form.
     auto energy = [&](const Eigen::VectorXd &v) {
       double lin = v.dot(L * v) - (w * v.array().square()).sum() - 2.0 * d.dot(v) + c2;

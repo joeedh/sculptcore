@@ -54,6 +54,8 @@ litestl::binding::types::Struct<RemeshParams> *RemeshParams::defineBindings()
   BIND_STRUCT_MEMBER(st, field_smoothness);
   BIND_STRUCT_MEMBER(st, curvature_weight);
   BIND_STRUCT_MEMBER(st, field_keep_targets);
+  BIND_STRUCT_MEMBER(st, field_feature_length);
+  BIND_STRUCT_MEMBER(st, crease_weight);
   BIND_STRUCT_MEMBER(st, singularity_cancel);
   BIND_STRUCT_MEMBER(st, singularity_cancel_max_sep);
   BIND_STRUCT_MEMBER(st, auto_density);

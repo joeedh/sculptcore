@@ -11,6 +11,8 @@
  *   .remesh.e.period     (short)  period jump 0..3, oriented face(e.c) → radial
  *   .remesh.v.pole_index (short)  computed quarter-index (Σ == 4χ) per interior
  *                                 vertex; user pins (M6) would pre-seed this
+ *   .remesh.e.field_smooth (float) smoothness weight relative to field_smoothness,
+ *                                 which the re-solves in singularity_adjust.cc reuse
  * All TEMP. See documentation/plans/quad-remeshing/index.md.
  *
  * Kept Eigen-free in the header; the sparse solve lives in cross_field.cc. */
@@ -36,6 +38,18 @@ struct CrossFieldParams {
   uint32_t seed = 1u;                   // determinism for the eigen-fallback seed
   int curvature_smooth_iters = 0;       // Tier 2a: tensor-field Jacobi sweeps (0 = today)
   float curvature_smooth_lambda = 0.5f; // Tier 2a: per-sweep blend 0..1
+  /** Length in quad edges over which curvature and creases hold against smoothness.
+   * With target_edge_length also positive, a curved face is weighted by its area over
+   * the square of this length, and a sharp edge pulls by its own length over it
+   * instead of pinning its faces. Smoothness is then weighted by the shape of the
+   * triangles, so thin ones do not change its reach. 0 gives every face the same scale of
+   * weight, so the balance depends on the input's density. */
+  float feature_length = 0.0f;
+  float target_edge_length = 0.0f; // output quad edge, for feature_length
+  float crease_weight = 1.0f;      // scale of a sharp edge's pull, for feature_length
+  /** Treats `.remesh.v.density` as painted quad sizes, which shorten feature_length
+   * where the quads are smaller. */
+  bool use_density = false;
 };
 
 struct CrossFieldStats {
