@@ -5,6 +5,8 @@
 //    the umbilic surface exercises the smoothest-eigenvector fallback.
 //  - Flat grid + uniform stroke: every face is hard-pinned, so the recovered θ
 //    aligns to the stroke (validates the constraint plumbing + θ recovery).
+//  - Flat regions: a rotated cube gets the field of an unrotated one, and a capped
+//    cylinder gives a mesh whatever the number of curvature sweeps.
 #include "test_util.h"
 
 #include "litestl/math/vector.h"
@@ -15,6 +17,8 @@
 #include "mesh/utils/triangulate.h"
 #include "remesh/field/constraints.h"
 #include "remesh/field/cross_field.h"
+#include "remesh/remesh.h"
+#include "remesh/remesh_params.h"
 
 #include <cmath>
 #include <cstdio>
@@ -228,6 +232,87 @@ void testFieldTargets()
   litestl::alloc::Delete<Mesh>(torus);
 }
 
+/** Angle in degrees between two field angles of one face, in 4-fold symmetry. */
+double angleGap(double a, double b)
+{
+  const double half_pi = 1.57079632679489661923;
+  double d = a - b;
+  d -= half_pi * std::round(d / half_pi);
+  return std::fabs(d) * 57.29577951308232;
+}
+
+/** Rotates @p m by 30 degrees around Z and then by 20 degrees around X. */
+void rotateMesh(Mesh &m)
+{
+  const double a = 0.5235987755982988, b = 0.3490658503988659;
+  for (int v : m.v) {
+    float3 p = m.v.co[v];
+    double x = std::cos(a) * p[0] - std::sin(a) * p[1];
+    double y = std::sin(a) * p[0] + std::cos(a) * p[1];
+    m.v.co[v] = float3(float(x),
+                       float(std::cos(b) * y - std::sin(b) * p[2]),
+                       float(std::sin(b) * y + std::cos(b) * p[2]));
+  }
+}
+
+/** Angles are measured in each face's own frame, so the two fields of a rotated and
+ * an unrotated cube compare face by face. */
+void testRotatedCube()
+{
+  Mesh *m[2];
+  remesh::CrossFieldStats st[2];
+  for (int i = 0; i < 2; i++) {
+    m[i] = mesh::createCube(12);
+    m[i]->thawTopo();
+    mesh::triangulateMesh(*m[i]);
+    if (i == 1) {
+      rotateMesh(*m[i]);
+    }
+    st[i] = remesh::computeCrossField(*m[i], remesh::CrossFieldParams());
+  }
+  BuiltinAttr<float, ".remesh.f.theta", AttrFlag::TEMP> ta, tb;
+  ta.ensure(m[0]->f.attrs);
+  tb.ensure(m[1]->f.attrs);
+  double worst = 0.0;
+  for (int f : m[0]->f) {
+    worst = std::fmax(worst, angleGap(ta[f], tb[f]));
+  }
+  fprintf(stderr,
+          "[rotated_cube] sing=%d/%d worst=%.3f deg\n",
+          st[0].num_singularities,
+          st[1].num_singularities,
+          worst);
+  TASSERT(st[0].num_singularities == 8);
+  TASSERT(st[1].num_singularities == 8);
+  TASSERT(worst < 1.0);
+  litestl::alloc::Delete<Mesh>(m[0]);
+  litestl::alloc::Delete<Mesh>(m[1]);
+}
+
+/** Sweeps spread the rim's curvature over the caps. Flatness is read before them, so
+ * the caps stay flat and the remesh does not fail. */
+void testCappedCylinderSweeps()
+{
+  const int segs[2] = {24, 64}, rows[2] = {8, 40};
+  for (int shape = 0; shape < 2; shape++) {
+    for (int sweeps : {0, 1, 10}) {
+      Mesh *cyl = mesh::makeCylinder(segs[shape], rows[shape]);
+      remesh::RemeshParams p;
+      p.target_quad_count = 210;
+      p.curvature_smooth_iters = sweeps;
+      Mesh *out = remesh::QuadRemesh(*cyl, p);
+      int faces = out ? int(out->f.count) : 0;
+      fprintf(
+          stderr, "[capped] segs=%d sweeps=%d faces=%d\n", segs[shape], sweeps, faces);
+      TASSERT(faces > 100 && faces < 450);
+      if (out) {
+        litestl::alloc::Delete<Mesh>(out);
+      }
+      litestl::alloc::Delete<Mesh>(cyl);
+    }
+  }
+}
+
 } // namespace
 
 int main()
@@ -237,5 +322,7 @@ int main()
   testSmoothnessSweep();
   testStrokeAlignment();
   testFieldTargets();
+  testRotatedCube();
+  testCappedCylinderSweeps();
   return retval;
 }

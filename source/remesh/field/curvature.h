@@ -10,6 +10,8 @@
  * See documentation/plans/quad-remeshing/index.md. Kept Eigen-free in the header; the
  * eigensolver is confined to curvature.cc. */
 
+#include "litestl/util/vector.h"
+
 namespace sculptcore::mesh {
 struct Mesh;
 }
@@ -21,6 +23,9 @@ namespace sculptcore::remesh {
 struct CurvatureParams {
   int smooth_iters = 0;       // Jacobi sweeps over the tensor field (0 = raw 1-ring)
   float smooth_lambda = 0.5f; // per-sweep blend 0..1
+  /** When set, receives max(|kmin|, |kmax|) per vertex id, before any smoothing.
+   * Smoothing spreads the curvature of a crease over the flat face beside it. */
+  litestl::util::Vector<float> *raw_magnitude = nullptr;
 };
 
 /* Estimate principal curvatures + directions at every vertex (Cohen-Steiner &

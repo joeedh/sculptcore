@@ -39,6 +39,43 @@ namespace {
 struct Tensor3 {
   double m[3][3];
 };
+
+/** Eigenpairs of a shape operator, and the indices of the two tangent ones. */
+struct TangentEigen {
+  Eigen::Vector3d values; // ascending
+  Eigen::Matrix3d vectors;
+  int small = 0, large = 0; // columns of the tangent pairs, by eigenvalue
+};
+
+TangentEigen tangentEigen(const Tensor3 &T, const float3 &vn)
+{
+  Eigen::Matrix3d M;
+  for (int i = 0; i < 3; i++) {
+    for (int j = 0; j < 3; j++) {
+      M(i, j) = T.m[i][j];
+    }
+  }
+  Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d> es(M);
+  TangentEigen te;
+  te.values = es.eigenvalues();
+  te.vectors = es.eigenvectors();
+  const Eigen::Matrix3d &V = te.vectors;
+
+  // The eigenvector nearest the surface normal is the (discarded) normal
+  // direction; the other two span the tangent plane.
+  int idxN = 0;
+  double best = -1.0;
+  for (int k = 0; k < 3; k++) {
+    double dn = std::fabs(V(0, k) * vn[0] + V(1, k) * vn[1] + V(2, k) * vn[2]);
+    if (dn > best) {
+      best = dn;
+      idxN = k;
+    }
+  }
+  te.small = idxN == 0 ? 1 : 0;
+  te.large = idxN == 2 ? 1 : 2;
+  return te;
+}
 } // namespace
 
 void computeCurvature(Mesh &m, const CurvatureParams &params)
@@ -160,6 +197,21 @@ void computeCurvature(Mesh &m, const CurvatureParams &params)
     }
   }
 
+  if (params.raw_magnitude) {
+    Vector<float> &raw = *params.raw_magnitude;
+    raw.resize(vcap);
+    for (int i = 0; i < vcap; i++) {
+      raw[i] = 0.0f;
+    }
+    for (int v : m.v) {
+      if (varea[v] > 1e-20f) {
+        TangentEigen te = tangentEigen(field[v], m.v.no[v]);
+        raw[v] = float(
+            std::fmax(std::fabs(te.values[te.small]), std::fabs(te.values[te.large])));
+      }
+    }
+  }
+
   // Tier 2a: Jacobi-diffuse the tensor field over the one-ring to denoise it.
   // Uniform neighbour weights (w_vn = 1; documented choice — mass / cotangent
   // weights over-smooth or re-inject noise). Averaging is linear so tensors stay
@@ -209,46 +261,11 @@ void computeCurvature(Mesh &m, const CurvatureParams &params)
     float kmin = 0.0f, kmax = 0.0f;
 
     if (varea[v] > 1e-20f) {
-      Eigen::Matrix3d M;
-      for (int i = 0; i < 3; i++) {
-        for (int j = 0; j < 3; j++) {
-          M(i, j) = field[v].m[i][j];
-        }
-      }
-      Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d> es(M);
-      Eigen::Vector3d ev = es.eigenvalues(); // ascending
-      Eigen::Matrix3d V = es.eigenvectors(); // columns
-
-      // The eigenvector nearest the surface normal is the (discarded) normal
-      // direction; the other two span the tangent plane.
-      int idxN = 0;
-      double best = -1.0;
-      for (int k = 0; k < 3; k++) {
-        double dn = std::fabs(V(0, k) * vn[0] + V(1, k) * vn[1] + V(2, k) * vn[2]);
-        if (dn > best) {
-          best = dn;
-          idxN = k;
-        }
-      }
-      int small = -1, large = -1;
-      for (int k = 0; k < 3; k++) {
-        if (k == idxN) {
-          continue;
-        }
-        if (small < 0) {
-          small = k;
-        } else {
-          large = k;
-        }
-      }
-      if (ev[small] > ev[large]) {
-        int tmp = small;
-        small = large;
-        large = tmp;
-      }
-
-      kmin = float(ev[small]);
-      kmax = float(ev[large]);
+      TangentEigen te = tangentEigen(field[v], vn);
+      const Eigen::Matrix3d &V = te.vectors;
+      const int small = te.small, large = te.large;
+      kmin = float(te.values[small]);
+      kmax = float(te.values[large]);
       // THE SWAP: kmax's direction is the small-eigenvalue eigenvector.
       dmax = float3(float(V(0, small)), float(V(1, small)), float(V(2, small)));
       dmin = float3(float(V(0, large)), float(V(1, large)), float(V(2, large)));

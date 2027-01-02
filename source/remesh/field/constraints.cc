@@ -24,9 +24,7 @@ using sculptcore::mesh::BuiltinAttr;
 using sculptcore::mesh::Mesh;
 
 namespace {
-// World axis least aligned with N (deterministic tie-break X<Y<Z); the ambient
-// comb direction for a flat region. A coplanar region picks one axis, so it is
-// combed coherently.
+// World axis least aligned with N (deterministic tie-break X<Y<Z).
 float3 ambientAxis(const float3 &N)
 {
   float ax = std::fabs(N[0]), ay = std::fabs(N[1]), az = std::fabs(N[2]);
@@ -37,18 +35,91 @@ float3 ambientAxis(const float3 &N)
   return float3(0.0f, 0.0f, 1.0f);
 }
 
-// Below this curvature anisotropy a face counts as "flat": its crease is not
-// hard-pinned (that would cone a capped disk) and it is combed by ambient
-// guidance instead.
-constexpr float FLAT_ANISO = 0.35f;
-// ...and only if its curvature MAGNITUDE is low (radius of curvature large vs the
-// mesh). Anisotropy alone calls a uniformly-curved sphere "flat" (kmin==kmax), so
-// it would be ambient-combed and wrecked; gating on kmax*bbox_diag separates a
-// genuine plane/cap (≈0) from an isotropically curved surface.
+// A face is flat when the curvature at one corner, times the bounding-box
+// diagonal, is below this. One corner is enough because the others can lie on a
+// crease: a fan cap has a single flat vertex.
 constexpr float FLAT_CURV = 0.5f;
-// Ambient comb weight (soft). Comparable to a curvature pin so a flat cap grids,
-// but it only applies on flat faces so it never fights a curved region.
-constexpr float AMBIENT_W = 1.0f;
+// Weight of a flat face's pull toward its region's direction, comparable to one
+// edge of smoothness.
+constexpr float FLAT_W = 1.0f;
+// Faces of one planar region lie within 1 degree of the normal of its first face.
+constexpr float REGION_COS = 0.99984770f;
+// A region's border edge counts as an outline when it bends by over 30 degrees.
+constexpr float OUTLINE_COS = 0.86602540f;
+// Below this mean length the outline has no common direction, as on a round cap.
+constexpr double OUTLINE_MIN_LEN = 0.3;
+
+/** Writes to @p dir, for each face of a planar region that holds a flat face, the
+ * direction its field should take. That is the mean direction of the region's outline
+ * in 4-fold symmetry. A region without a clear one takes the world axis least aligned
+ * with its normal. */
+void planarRegionDirs(Mesh &m, const Vector<bool> &flat, Vector<float3> &dir)
+{
+  const int fcap = int(m.f.capacity());
+  Vector<float3> normal;
+  Vector<bool> seen;
+  normal.resize(fcap);
+  seen.resize(fcap);
+  dir.resize(fcap);
+  for (int f : m.f) {
+    float3 X, Y;
+    faceFrame(m, f, X, Y, normal[f]);
+    seen[f] = false;
+    dir[f] = float3(0.0f, 0.0f, 0.0f);
+  }
+
+  Vector<int> region;
+  for (int f0 : m.f) {
+    if (!flat[f0] || seen[f0]) {
+      continue;
+    }
+    const float3 N = normal[f0];
+    float3 X = ambientAxis(N);
+    X = X - N * X.dot(N);
+    X = X * (1.0f / std::fmax(X.length(), 1e-20f));
+    const float3 Y = N.cross(X);
+
+    double cx = 0.0, cy = 0.0, outline = 0.0;
+    region.clear();
+    region.append(f0);
+    seen[f0] = true;
+    for (int i = 0; i < int(region.size()); i++) {
+      int c0 = m.l.c[m.f.l[region[i]]], cc = c0;
+      do {
+        int cr = m.c.radial_next[cc];
+        bool is_outline = true;
+        if (cr != cc && m.c.radial_next[cr] == cc) {
+          int f2 = m.l.f[m.c.l[cr]];
+          float d = normal[f2].dot(N);
+          is_outline = d < OUTLINE_COS;
+          if (d > REGION_COS && !seen[f2]) {
+            seen[f2] = true;
+            region.append(f2);
+          }
+        }
+        if (is_outline) {
+          int e = m.c.e[cc];
+          float3 d = m.v.co[m.e.vs[e][1]] - m.v.co[m.e.vs[e][0]];
+          double len = d.length();
+          double ang = 4.0 * std::atan2(double(d.dot(Y)), double(d.dot(X)));
+          cx += len * std::cos(ang);
+          cy += len * std::sin(ang);
+          outline += len;
+        }
+        cc = m.c.next[cc];
+      } while (cc != c0);
+    }
+
+    float3 D = X;
+    if (std::sqrt(cx * cx + cy * cy) > OUTLINE_MIN_LEN * outline) {
+      double ang = std::atan2(cy, cx) / 4.0;
+      D = X * float(std::cos(ang)) + Y * float(std::sin(ang));
+    }
+    for (int f : region) {
+      dir[f] = D;
+    }
+  }
+}
 } // namespace
 
 void gatherConstraints(Mesh &m,
@@ -64,10 +135,12 @@ void gatherConstraints(Mesh &m,
   }
 
   // M1 inputs, computed on demand.
+  Vector<float> raw_curvature;
   if (params.use_curvature) {
-    computeCurvature(
-        m,
-        CurvatureParams{params.curvature_smooth_iters, params.curvature_smooth_lambda});
+    computeCurvature(m,
+                     CurvatureParams{params.curvature_smooth_iters,
+                                     params.curvature_smooth_lambda,
+                                     &raw_curvature});
   }
   if (params.use_sharp_features) {
     computeFeatureTags(
@@ -100,8 +173,6 @@ void gatherConstraints(Mesh &m,
     cy = std::sin(4.0f * ang);
   };
 
-  float ambient_w = AMBIENT_W, flat_aniso = FLAT_ANISO, flat_curv = FLAT_CURV;
-
   // Mesh scale: bbox diagonal, so the flatness curvature test is scale-free
   // (flat ⇔ radius of curvature ≫ object size ⇔ kmax * diag small).
   float bbmin[3], bbmax[3];
@@ -123,15 +194,28 @@ void gatherConstraints(Mesh &m,
   if (bbdiag < 1e-8f)
     bbdiag = 1.0f;
 
+  Vector<bool> flat_face;
+  Vector<float3> flat_dir;
+  if (params.use_curvature) {
+    flat_face.resize(fcap);
+    for (int f : m.f) {
+      bool is_flat = false;
+      int c0 = m.l.c[m.f.l[f]], cc = c0;
+      do {
+        is_flat = is_flat || raw_curvature[m.c.v[cc]] * bbdiag < FLAT_CURV;
+        cc = m.c.next[cc];
+      } while (cc != c0);
+      flat_face[f] = is_flat;
+    }
+    planarRegionDirs(m, flat_face, flat_dir);
+  }
+
   for (int f : m.f) {
     float3 X, Y, N;
     faceFrame(m, f, X, Y, N);
 
-    // Curvature gather (soft direction + the flatness signal). Flatness uses the
-    // MIN vertex anisotropy: a fan-cap face always contains the flat apex vertex,
-    // whereas a body face's corners are all curved — averaging would be polluted
-    // by the rim vertices the cap shares with the curved body.
-    float sx = 0.0f, sy = 0.0f, aniso_min = 1.0f, kmag_at_min = 0.0f;
+    // Soft direction: the corners' curvature directions, weighted by anisotropy.
+    float sx = 0.0f, sy = 0.0f;
     int nverts = 0;
     if (params.use_curvature) {
       int c0 = m.l.c[m.f.l[f]], cc = c0;
@@ -146,25 +230,15 @@ void gatherConstraints(Mesh &m,
         cross4(ang, cx, cy);
         sx += aniso * cx;
         sy += aniso * cy;
-        // Track curvature magnitude at the most-isotropic (apex) vertex — the same
-        // vertex aniso_min keys on, so a fan-cap face is judged by its flat apex
-        // rather than the curved rim verts it shares with the body.
-        if (aniso < aniso_min) {
-          aniso_min = aniso;
-          kmag_at_min = std::max(std::fabs(kmin), std::fabs(kmax));
-        }
         nverts++;
         cc = m.c.next[cc];
       } while (cc != c0);
     }
-    // Flat ⇔ near-isotropic AND low absolute curvature (vs mesh scale). The
-    // magnitude gate keeps a uniformly-curved sphere out of the flat/ambient path.
-    bool flat = params.use_curvature && nverts > 0 && aniso_min < flat_aniso &&
-                kmag_at_min * bbdiag < flat_curv;
+    const bool flat = params.use_curvature && flat_face[f];
 
     // Hard constraints: user stroke (always) + sharp/boundary creases (only on
     // non-flat faces — pinning a flat crease-bounded disk circumferentially
-    // makes a non-quad-meshable +1 cone; flat faces are combed by ambient).
+    // makes a non-quad-meshable +1 cone; flat faces follow their region).
     float hx = 0.0f, hy = 0.0f;
     bool has_hard = false;
     if (have_stroke) {
@@ -181,7 +255,7 @@ void gatherConstraints(Mesh &m,
     // Hard constraints: sharp/boundary creases, but only on non-flat faces.
     // Pinning a flat crease-bounded cap circumferentially cones it at its center,
     // and a +1 cone on the cap axis makes a circumferential body loop wind 360°,
-    // collapsing the cylinder-body param. Flat caps are combed by ambient instead
+    // collapsing the cylinder-body param. Flat caps follow their region instead
     // (cones move to the rim, keeping the body griddable).
     if (params.use_sharp_features && !flat) {
       int c0 = m.l.c[m.f.l[f]], cc = c0;
@@ -208,14 +282,14 @@ void gatherConstraints(Mesh &m,
       continue;
     }
 
-    // Flat face, no hard pin: ambient comb toward a coherent world axis so a cap
+    // Flat face, no hard pin: pulled to one direction per planar region, so a cap
     // grids instead of swirling into a +1 cone (the index moves to the rim).
     if (flat) {
-      float3 g = ambientAxis(N);
+      float3 g = flat_dir[f];
       float ang = std::atan2(g.dot(Y), g.dot(X));
       float cx, cy;
       cross4(ang, cx, cy);
-      out[f] = FaceConstraint{cx, cy, ambient_w, false};
+      out[f] = FaceConstraint{cx, cy, FLAT_W, false};
       continue;
     }
 

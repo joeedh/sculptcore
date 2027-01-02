@@ -640,12 +640,14 @@ double worstPinError(Mesh &m, int &pinned)
   return worst / DEG;
 }
 
-/** The pinned faces along a cube's creases stay with their edges. Without the
- * targets the re-solve turns them by tens of degrees. */
+/** The pinned faces along the creases of a rotated cube and a capped cylinder return
+ * to their edges after the whole field is turned by 20 degrees. Without the targets
+ * the cylinder's rim stays turned. */
 void testKeepCreases()
 {
-  for (int keep = 0; keep < 2; keep++) {
-    Mesh *m = mesh::createCube(12);
+  for (int run = 0; run < 4; run++) {
+    const bool keep = run & 1, cube = run & 2;
+    Mesh *m = cube ? mesh::createCube(12) : mesh::makeCylinder(32, 20);
     m->thawTopo();
     mesh::triangulateMesh(*m);
     const double a = 30.0 * DEG, b = 20.0 * DEG;
@@ -666,8 +668,13 @@ void testKeepCreases()
     for (int v : m->v) {
       before[v] = pole[v];
     }
+    BuiltinAttr<float, ".remesh.f.theta", AttrFlag::TEMP> theta;
+    theta.ensure(m->f.attrs);
+    for (int f : m->f) {
+      theta[f] = theta[f] + float(20.0 * DEG);
+    }
     remesh::SingularityAdjustParams sap;
-    sap.keep_targets = keep != 0;
+    sap.keep_targets = keep;
     remesh::SingularityAdjustStats st = remesh::adjustSingularities(*m, sap);
     int moved = 0, pinned = 0;
     for (int v : m->v) {
@@ -675,8 +682,10 @@ void testKeepCreases()
     }
     double worst = worstPinError(*m, pinned);
     fprintf(stderr,
-            "[keep_creases] keep=%d pinned=%d worst=%.2f deg moved=%d sing=%d steps=%d\n",
-            keep,
+            "[keep_creases] cube=%d keep=%d pinned=%d worst=%.2f deg moved=%d sing=%d "
+            "steps=%d\n",
+            int(cube),
+            int(keep),
             pinned,
             worst,
             moved,
@@ -687,7 +696,7 @@ void testKeepCreases()
     if (keep) {
       TASSERT(worst < 4.0);
       TASSERT(moved == 0);
-    } else {
+    } else if (!cube) {
       TASSERT(worst > 4.0);
     }
     litestl::alloc::Delete<Mesh>(m);
